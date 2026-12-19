@@ -27,6 +27,10 @@ EXPECTATION_TTL_S = 600
 TEMP_EPSILON = 0.05
 SWITCH_CONFIRM_TIMEOUT_S = 30
 CALL_TIMEOUT_S = 15
+# After the integration powers a split on or off, its entities keep settling
+# (the climate entity reports its stored mode/setpoint, the fan its preset...).
+# Changes in that window are echoes of our command, never overrides.
+SETTLE_S = 60
 
 
 class Actuator:
@@ -40,12 +44,22 @@ class Actuator:
         self.expected: dict[str, dict[str, Any]] = {}
         # Called with (code, entity_id, service) when a call fails or times out.
         self.on_error: Callable[[str, str, str], None] | None = None
+        # split_id -> monotonic time until which its changes are our own echoes
+        self._busy: dict[str, float] = {}
 
     def is_own_context(self, context: Context | None) -> bool:
         """True if a state change comes from one of our calls."""
         if context is None:
             return False
         return context.id in self._contexts or (context.parent_id is not None and context.parent_id in self._contexts)
+
+    def is_settling(self, split_id: str) -> bool:
+        """True while a command to this split runs, and for SETTLE_S after it."""
+        until = self._busy.get(split_id)
+        return until is not None and time.monotonic() < until
+
+    def _settle(self, split_id: str, seconds: float) -> None:
+        self._busy[split_id] = max(self._busy.get(split_id, 0.0), time.monotonic() + seconds)
 
     def matches_expectation(self, entity_id: str, attrs: dict[str, Any]) -> bool:
         """True if the new values are what we last asked for (late device echo)."""
@@ -97,6 +111,14 @@ class Actuator:
         """Apply one split command."""
         split = cfg.splits[cmd.split_id]
         context = self._context()
+        # Covers the whole sequence (switch wait + calls), then the settle window.
+        self._settle(cmd.split_id, SWITCH_CONFIRM_TIMEOUT_S + 4 * CALL_TIMEOUT_S + SETTLE_S)
+        try:
+            await self._async_split(split, cmd, context)
+        finally:
+            self._busy[cmd.split_id] = time.monotonic() + SETTLE_S
+
+    async def _async_split(self, split: Any, cmd: SplitCommand, context: Context) -> None:
         switch_domain = split.switch_entity.split(".")[0]
         if not cmd.on:
             self._expect(split.switch_entity, state="off")

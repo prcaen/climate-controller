@@ -281,6 +281,16 @@ class ClimateControllerCoordinator:
         if entity_id not in self._entity_by_split:
             return
         split_id, role = self._entity_by_split[entity_id]
+        if self.actuator.is_settling(split_id):
+            # Echo of a command we just sent (device reporting its own values
+            # with a fresh context while it powers on or off).
+            return
+        split = self.config.splits[split_id]
+        if role != "switch":
+            switch = self.hass.states.get(split.switch_entity)
+            if switch is None or switch.state != STATE_ON:
+                # Mode/setpoint/preset of a powered-off unit are not a user action on the heating.
+                return
         room = self.config.split_room(split_id)
         if room is not None:
             rstate = self.state.room(room.id)
@@ -289,11 +299,8 @@ class ClimateControllerCoordinator:
         if role == "switch":
             changed = {"state": new.state} if new.state != old.state else {}
         elif role == "fan":
-            changed = (
-                {"preset_mode": new.attributes.get("preset_mode")}
-                if new.attributes.get("preset_mode") != old.attributes.get("preset_mode")
-                else {}
-            )
+            old_p, new_p = old.attributes.get("preset_mode"), new.attributes.get("preset_mode")
+            changed = {"preset_mode": new_p} if old_p is not None and new_p is not None and new_p != old_p else {}
         else:
             changed = self._climate_changes(old, new, ignore_off=True)
         if not changed or self.actuator.matches_expectation(entity_id, changed):
@@ -316,7 +323,12 @@ class ClimateControllerCoordinator:
         if new.state != old.state and not (ignore_off and "off" in (old.state, new.state)):
             changed["hvac_mode"] = new.state
         old_t, new_t = old.attributes.get(ATTR_TEMPERATURE), new.attributes.get(ATTR_TEMPERATURE)
-        if new_t is not None and old_t != new_t and not (ignore_off and new.state == "off"):
+        if (
+            new_t is not None
+            and old_t is not None
+            and abs(float(new_t) - float(old_t)) >= 0.05
+            and not (ignore_off and new.state == "off")
+        ):
             changed["temperature"] = float(new_t)
         return changed
 

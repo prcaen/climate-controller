@@ -66,7 +66,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "boiler_phase": "boiler: {phase} (setpoint {target} °C)",
         "boiler_override": "boiler changed by hand: not controlled until {until}",
         "boiler_override_end": "boiler override ended",
-        "override": "{split} changed by hand: not controlled until {until}",
+        "override": "{split} changed outside the integration ({detail}): not controlled until {until}",
         "override_end": "override ended, back to automatic control",
         "override_cleared": "override cancelled, back to the schedule",
         "dnd_start": "do not disturb for {minutes} min",
@@ -102,7 +102,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "boiler_phase": "chaudière : {phase} (consigne {target} °C)",
         "boiler_override": "chaudière modifiée à la main : plus pilotée jusqu'à {until}",
         "boiler_override_end": "fin de l'override de la chaudière",
-        "override": "{split} modifié à la main : plus piloté jusqu'à {until}",
+        "override": "{split} modifié hors de l'intégration ({detail}) : plus piloté jusqu'à {until}",
         "override_end": "fin de l'override, retour au pilotage automatique",
         "override_cleared": "override annulé, retour au planning",
         "dnd_start": "ne pas déranger pendant {minutes} min",
@@ -155,6 +155,13 @@ def describe(code: str, params: dict[str, Any], language: str) -> str:
     for key in ("phase", "to"):
         if key in p:
             p[key] = _PHASES[lang].get(p[key], p[key])
+    if code in ("override", "boiler_override"):
+        p["detail"] = (
+            ", ".join(
+                f"{k} → {v}" for k, v in params.items() if k in ("state", "hvac_mode", "temperature", "preset_mode")
+            )
+            or "?"
+        )
     if code == "room":
         return _describe_room(p, lang)
     template = TEMPLATES[lang].get(code)

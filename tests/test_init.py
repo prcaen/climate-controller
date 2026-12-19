@@ -175,6 +175,7 @@ async def test_manual_change_is_an_override(
     await _past_grace(hass, freezer)
     events = []
     hass.bus.async_listen(EVENT_DECISION, events.append)
+    freezer.tick(timedelta(seconds=61))  # past the settle window of our own command
     hass.states.async_set("climate.living_split", "heat", {"temperature": 25.0}, context=Context())
     await hass.async_block_till_done()
     coordinator = entry.runtime_data
@@ -262,6 +263,8 @@ async def test_diagnostics_and_logbook(
     assert diag["history"]
     text = describe("boiler_deferred", {"to": "idle", "remaining_min": 18}, "fr")
     assert text == "chaudière : passage en veille différé de 18 min, protection anti-court-cycle"
+    text = describe("override", {"split": "Salon gauche", "until": None, "temperature": 25.0}, "fr")
+    assert text == "Salon gauche modifié hors de l'intégration (temperature → 25.0) : plus piloté jusqu'à ?"
 
 
 async def test_switch_confirmed_before_mode_and_setpoint(
@@ -330,3 +333,29 @@ async def test_slow_call_is_abandoned_and_logged(hass: HomeAssistant) -> None:
     finally:
         act.CALL_TIMEOUT_S = 15
     assert errors == [("call_timeout", "climate.living_split", "climate.set_temperature")]
+
+
+async def test_power_on_echo_is_not_override(
+    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup(hass, devices)
+    await _past_grace(hass, freezer)
+    # Right after we powered the split on, the unit reports its stored values
+    # with a fresh context (Matter, cloud polling...).
+    hass.states.async_set("climate.living_split", "heat", {"temperature": 19.0}, context=Context())
+    hass.states.async_set(
+        "fan.living_split", "on", {"preset_mode": "high", "preset_modes": ["auto", "high"]}, context=Context()
+    )
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.state.split_overrides
+
+
+async def test_changes_on_powered_off_split_are_not_overrides(
+    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.states.async_set("sensor.living_temp", "22.0")  # no demand: split stays off
+    entry = await _setup(hass, devices)
+    await _past_grace(hass, freezer)
+    hass.states.async_set("climate.living_split", "heat", {"temperature": 25.0}, context=Context())
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.state.split_overrides
