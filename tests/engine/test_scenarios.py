@@ -1,0 +1,340 @@
+"""Acceptance scenarios from docs/spec.md, on the pure engine."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import timedelta
+
+from custom_components.climate_controller.engine import commands
+from custom_components.climate_controller.engine.models import (
+    BoilerPhase,
+    GroupMode,
+    Presence,
+    Reason,
+    RoomMode,
+    Source,
+    SplitState,
+    Strategy,
+)
+
+from .helpers import World, local
+
+
+def test_heat_pump_strategy_split_only_boiler_idle() -> None:
+    w = World()
+    w.temps["living"] = 18.0
+    d = w.step()
+    assert d.strategy == Strategy.HEAT_PUMP
+    assert d.rooms["living"].source == Source.SPLIT
+    assert w.on("s_living")
+    assert w.splits["s_living"].target_temp == 22.0  # +2 °C offset
+    assert not d.boiler_demand
+
+
+def test_balance_point_hysteresis() -> None:
+    w = World()
+    w.outdoor = 2.2
+    assert w.step().strategy == Strategy.HEAT_PUMP
+    w.outdoor = 1.8
+    assert w.advance().strategy == Strategy.HEAT_PUMP
+    w.outdoor = 1.65
+    assert w.advance().strategy == Strategy.BOILER
+    w.outdoor = 2.2
+    assert w.advance().strategy == Strategy.BOILER
+    w.outdoor = 2.4
+    assert w.advance().strategy == Strategy.HEAT_PUMP
+
+
+def test_window_open_20s_no_action() -> None:
+    w = World()
+    w.temps["living"] = 18.0
+    w.step()
+    assert w.on("s_living")
+    w.windows["binary_sensor.w_living"] = True
+    d = w.advance(minutes=20 / 60)
+    assert w.on("s_living") and not d.rooms["living"].window_open
+    assert d.next_wakeup is not None
+    w.windows["binary_sensor.w_living"] = False
+    w.advance(minutes=1 / 60)
+    assert w.on("s_living")
+
+
+def test_window_open_31s_stops_split_then_resumes() -> None:
+    w = World()
+    w.temps["living"] = 18.0
+    w.step()
+    w.windows["binary_sensor.w_living"] = True
+    w.advance(minutes=0)
+    w.advance(minutes=31 / 60)
+    assert not w.on("s_living")  # min cycle bypassed for a window
+    assert w.last.rooms["living"].reason == Reason.WINDOW
+    w.windows["binary_sensor.w_living"] = False
+    w.advance(minutes=0)
+    w.advance(minutes=2)
+    assert not w.on("s_living")
+    # 3 min after closing, the window is cleared; split restart waits for the 30-min min cycle.
+    d = w.advance(minutes=1.1)
+    assert not d.rooms["living"].window_open
+    assert d.rooms["living"].reason == Reason.MIN_CYCLE_HOLD
+    w.advance(minutes=1, steps=30)
+    assert w.on("s_living")
+
+
+def test_min_cycle_hold_on_stop() -> None:
+    w = World()
+    w.temps["living"] = 18.0
+    w.step()
+    w.temps["living"] = 20.1
+    d = w.advance(minutes=10)
+    assert w.on("s_living")
+    assert d.rooms["living"].reason == Reason.MIN_CYCLE_HOLD
+    w.advance(minutes=19)
+    assert w.on("s_living")
+    w.advance(minutes=1.5)
+    assert not w.on("s_living")
+
+
+def test_frost_overrides_window_and_dnd() -> None:
+    w = World()
+    w.temps["office"] = 11.8
+    commands.set_dnd(w.state, "office", w.now, 120)
+    d = w.step()
+    assert d.rooms["office"].reason == Reason.FROST
+    assert w.on("s_office")
+    assert w.splits["s_office"].target_temp == 14.5
+
+
+def test_frost_with_open_window() -> None:
+    w = World()
+    w.windows["binary_sensor.w_bed"] = True
+    w.temps["bedroom"] = 15.0
+    w.step()
+    w.advance(minutes=1)
+    assert w.last.rooms["bedroom"].reason == Reason.WINDOW
+    w.temps["bedroom"] = 11.8
+    d = w.advance(minutes=1)
+    assert d.rooms["bedroom"].reason == Reason.FROST
+    assert w.on("s_bed")
+
+
+def test_split_not_reaching_target_falls_back_to_boiler_and_retries() -> None:
+    w = World()
+    w.temps["bedroom"] = 17.0
+    w.step()
+    assert w.on("s_bed")
+    w.advance(minutes=1, steps=61)
+    d = w.last
+    assert d.rooms["bedroom"].split_fault
+    assert d.rooms["bedroom"].source == Source.BOILER
+    assert d.rooms["bedroom"].reason == Reason.FAULT_FALLBACK
+    assert d.rooms["bedroom"].split_fault_retry == w.now + timedelta(minutes=119)
+    assert w.events("split_fault")
+    # Boiler starts (no previous change recorded).
+    assert w.state.boiler.phase == BoilerPhase.HEATING
+    w.advance(minutes=1, steps=121)
+    assert w.events("split_retry")
+    assert w.last.rooms["bedroom"].source == Source.SPLIT
+
+
+def test_boiler_unavailable_below_threshold_forces_splits_only_in_demand() -> None:
+    w = World()
+    w.outdoor = 0.0
+    w.temps["bedroom"] = 17.0
+    w.temps["living"] = 20.5
+    d = w.step()
+    assert d.strategy == Strategy.BOILER
+    assert d.rooms["bedroom"].source == Source.BOILER
+    assert not w.on("s_bed")
+    w.boiler = replace(w.boiler, available=False)
+    w.advance(minutes=1, steps=6)
+    d = w.last
+    assert d.rooms["bedroom"].boiler_fault
+    assert d.rooms["bedroom"].source == Source.SPLIT
+    assert w.on("s_bed")
+    assert not w.on("s_living")  # living room not in demand: not forced
+
+
+def test_override_on_split_is_respected() -> None:
+    w = World()
+    w.temps["living"] = 18.0
+    w.step()
+    commands.register_split_override(w.cfg, w.state, "s_living", w.now)
+    w.splits["s_living"] = replace(w.splits["s_living"], target_temp=25.0)
+    w.temps["living"] = 21.0
+    d = w.advance(minutes=40)
+    assert d.rooms["living"].reason == Reason.OVERRIDE
+    assert not [c for c in d.split_commands if c.split_id == "s_living"]
+    assert w.on("s_living")
+    w.advance(minutes=81)
+    assert w.events("override_end")
+    assert not w.on("s_living")
+
+
+def test_dnd_two_hours_boiler_becomes_source() -> None:
+    w = World()
+    w.temps["bedroom"] = 17.0
+    w.step()
+    assert w.on("s_bed")
+    commands.set_dnd(w.state, "bedroom", w.now, 120)
+    d = w.advance(minutes=40)
+    assert d.rooms["bedroom"].reason == Reason.DND
+    assert d.rooms["bedroom"].source == Source.BOILER
+    assert w.on("s_bed")  # untouched, not even stopped
+    assert not [c for c in d.split_commands if c.split_id == "s_bed"]
+    w.advance(minutes=81)
+    assert w.events("dnd_end")
+    assert w.last.rooms["bedroom"].reason != Reason.DND
+
+
+def test_absence_short_no_boiler() -> None:
+    w = World()
+    w.outdoor = 0.0
+    w.temps["living"] = 15.0
+    w.alarm = True
+    commands.set_return_time(w.state, w.now + timedelta(hours=4))
+    d = w.step()
+    assert d.presence == Presence.AWAY_SHORT
+    assert d.rooms["living"].target == 16.0
+    assert d.rooms["living"].source == Source.NONE  # boiler forbidden, splits only in heat pump strategy
+    assert d.rooms["office"].source == Source.SPLIT  # split-only room kept at 16 °C
+    assert not d.boiler_demand
+
+
+def test_absence_long_boiler_preheats_before_return() -> None:
+    w = World(now=local(0, 8))
+    w.outdoor = 0.0
+    w.temps["living"] = 16.0
+    w.alarm = True
+    d = w.step()
+    commands.set_return_time(w.state, w.now + timedelta(hours=30))
+    d = w.advance()
+    assert d.presence == Presence.AWAY_LONG
+    assert d.rooms["living"].target == 16.0
+    preheat = d.rooms["living"].next_preheat
+    assert preheat is not None
+    w.now = preheat - timedelta(minutes=1)
+    assert w.step().rooms["living"].reason == Reason.AWAY_LONG
+    d = w.advance(minutes=2)
+    assert d.rooms["living"].reason == Reason.PREHEAT
+    assert d.rooms["living"].source == Source.BOILER
+    assert d.boiler_demand
+
+
+def test_disarm_before_return_goes_back_to_schedule() -> None:
+    w = World()
+    w.alarm = True
+    commands.set_return_time(w.state, w.now + timedelta(hours=6))
+    w.step()
+    w.alarm = False
+    d = w.advance(minutes=1)
+    assert d.presence == Presence.HOME
+    assert d.rooms["living"].reason == Reason.SCHEDULE
+    assert w.events("absence_end")[0].params["early"]
+
+
+def test_unknown_return_becomes_long_after_8h() -> None:
+    w = World()
+    w.alarm = True
+    assert w.step().presence == Presence.AWAY_UNKNOWN_RETURN
+    w.advance(minutes=8 * 60)
+    assert w.last.presence == Presence.AWAY_LONG
+    assert w.last.rooms["living"].next_preheat is None
+
+
+def test_manual_cool_conflict_stops_integration_heat_splits() -> None:
+    w = World()
+    w.temps["bedroom"] = 17.0
+    w.step()
+    assert w.on("s_bed")
+    commands.register_split_override(w.cfg, w.state, "s_living", w.now)
+    w.splits["s_living"] = SplitState(True, True, "cool", 24.0, "auto")
+    d = w.advance()
+    assert not w.on("s_bed")
+    assert w.on("s_living")
+    assert d.groups["north"].mode == GroupMode.COOL
+    assert w.events("group_conflict")
+    assert d.rooms["bedroom"].source == Source.BOILER  # falls back, split locked out
+
+
+def test_summer_no_heating_no_cooling() -> None:
+    w = World()
+    w.outdoor = 23.0
+    w.temps["living"] = 18.0
+    d = w.step()
+    assert d.strategy == Strategy.SUMMER
+    assert not d.split_commands
+    assert not d.boiler_demand
+    assert all(r.source == Source.NONE for r in d.rooms.values())
+
+
+def test_outdoor_sensor_unavailable_uses_weather() -> None:
+    w = World()
+    w.outdoor = None
+    w.weather = 1.0
+    d = w.step()
+    assert d.outdoor_origin == "weather" and d.outdoor_temp == 1.0
+    assert d.strategy == Strategy.BOILER
+
+
+def test_room_sensor_unavailable_safety() -> None:
+    w = World()
+    w.temps["office"] = None
+    w.step()
+    d = w.advance(minutes=5)
+    assert d.rooms["office"].reason == Reason.SENSOR_UNAVAILABLE
+    assert w.on("s_office")
+    assert w.splits["s_office"].target_temp == 18.0  # 16 + offset
+
+
+def test_pause_sends_nothing_but_frost() -> None:
+    w = World()
+    w.state.paused = True
+    w.temps["living"] = 18.0
+    d = w.step()
+    assert not d.split_commands and d.suppressed
+    w.temps["office"] = 11.0
+    d = w.advance()
+    assert [c.split_id for c in d.split_commands] == ["s_office"]
+
+
+def test_manual_target_until_next_transition() -> None:
+    w = World(now=local(0, 20))
+    commands.set_room_target(w.cfg, w.state, "office", 22.0, w.now, w.snapshot().tz)
+    d = w.step()
+    assert d.rooms["office"].target == 22.0 and d.rooms["office"].reason == Reason.MANUAL
+    w.now = local(0, 22, 1)
+    d = w.step()
+    assert d.rooms["office"].target == 16.0
+
+
+def test_heat_mode_keeps_manual_target() -> None:
+    w = World(now=local(0, 20))
+    commands.set_room_mode(w.state, "office", RoomMode.HEAT)
+    commands.set_room_target(w.cfg, w.state, "office", 22.0, w.now, w.snapshot().tz)
+    w.step()
+    w.now = local(1, 3)
+    assert w.step().rooms["office"].target == 22.0
+
+
+def test_bathroom_schedule() -> None:
+    w = World(now=local(0, 7))
+    assert w.step().rooms["bath"].target == 21.0
+    w.now = local(0, 9)
+    assert w.step().rooms["bath"].target == 19.0
+    w.now = local(0, 19)
+    assert w.step().rooms["bath"].target == 21.0
+    w.now = local(0, 21)
+    assert w.step().rooms["bath"].target == 19.0
+
+
+def test_preheat_before_comfort_slot() -> None:
+    w = World(now=local(0, 3))
+    w.temps["office"] = 16.0
+    d = w.step()
+    start = d.rooms["office"].next_preheat
+    assert start is not None and start < local(0, 7)
+    w.now = start + timedelta(minutes=1)
+    d = w.step()
+    assert d.rooms["office"].reason == Reason.PREHEAT
+    assert d.rooms["office"].target == 20.0
+    assert w.on("s_office")

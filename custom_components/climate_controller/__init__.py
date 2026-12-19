@@ -1,0 +1,137 @@
+"""Climate Controller: heat pump splits + shared boiler, room by room."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
+import voluptuous as vol
+
+from .const import (
+    DOMAIN,
+    PLATFORMS,
+    SERVICE_CLEAR_DND,
+    SERVICE_CLEAR_OVERRIDE,
+    SERVICE_RESET_LEARNING,
+    SERVICE_SET_DND,
+    SERVICE_SET_RETURN_TIME,
+)
+from .coordinator import ClimateControllerCoordinator
+from .engine.models import Source
+
+type ClimateControllerConfigEntry = ConfigEntry[ClimateControllerCoordinator]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+SET_RETURN_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Exclusive("return_time", "when"): cv.datetime,
+            vol.Exclusive("duration", "when"): cv.positive_time_period,
+        }
+    ),
+    cv.has_at_least_one_key("return_time", "duration"),
+)
+ROOM_SCHEMA = vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_ids})
+SET_DND_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("duration"): cv.positive_time_period})
+RESET_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("source"): vol.In(["split", "boiler"])})
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions."""
+
+    def _coordinator() -> ClimateControllerCoordinator:
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
+        return entries[0].runtime_data
+
+    def _rooms(call: ServiceCall) -> tuple[ClimateControllerCoordinator, list[str]]:
+        coordinator = _coordinator()
+        rooms = []
+        for entity_id in call.data[ATTR_ENTITY_ID]:
+            room_id = coordinator.room_for_entity(entity_id)
+            if room_id is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="not_a_room",
+                    translation_placeholders={"entity_id": entity_id},
+                )
+            rooms.append(room_id)
+        return coordinator, rooms
+
+    async def set_return_time(call: ServiceCall) -> None:
+        coordinator = _coordinator()
+        if "duration" in call.data:
+            when = dt_util.utcnow() + call.data["duration"]
+        else:
+            when = call.data["return_time"]
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=dt_util.get_default_time_zone())
+            when = dt_util.as_utc(when)
+        coordinator.set_return_time(when)
+
+    async def set_dnd(call: ServiceCall) -> None:
+        coordinator, rooms = _rooms(call)
+        duration: timedelta | None = call.data.get("duration")
+        for room_id in rooms:
+            coordinator.set_dnd(room_id, int(duration.total_seconds() // 60) if duration else None)
+
+    async def clear_dnd(call: ServiceCall) -> None:
+        coordinator, rooms = _rooms(call)
+        for room_id in rooms:
+            coordinator.clear_dnd(room_id)
+
+    async def clear_override(call: ServiceCall) -> None:
+        coordinator, rooms = _rooms(call)
+        for room_id in rooms:
+            coordinator.clear_override(room_id)
+
+    async def reset_learning(call: ServiceCall) -> None:
+        coordinator, rooms = _rooms(call)
+        source = Source(call.data["source"]) if call.data.get("source") else None
+        for room_id in rooms:
+            coordinator.reset_learning(room_id, source)
+
+    hass.services.async_register(DOMAIN, SERVICE_SET_RETURN_TIME, set_return_time, schema=SET_RETURN_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SET_DND, set_dnd, schema=SET_DND_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_CLEAR_DND, clear_dnd, schema=ROOM_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_CLEAR_OVERRIDE, clear_override, schema=ROOM_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_RESET_LEARNING, reset_learning, schema=RESET_SCHEMA)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> bool:
+    """Set up from a config entry."""
+    coordinator = ClimateControllerCoordinator(hass, entry)
+    await coordinator.async_setup()
+    entry.runtime_data = coordinator
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    await coordinator.async_evaluate()
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> bool:
+    """Unload."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_unload()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> None:
+    """Delete the stored state with the entry."""
+    from .storage import StateStore
+
+    await StateStore(hass, entry.entry_id).async_remove()

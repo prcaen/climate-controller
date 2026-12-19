@@ -1,0 +1,453 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Climate Controller",
+        "description": "Température extérieure et chaudière.",
+        "data": {
+          "outdoor_sensor": "Sonde de température extérieure",
+          "weather_entity": "Entité météo de secours",
+          "boiler_entity": "Chaudière (entité climate)"
+        }
+      },
+      "absence": {
+        "title": "Absence",
+        "description": "L'alarme pilote les absences. L'heure de retour vient de l'action set_return_time ou de l'entité ci-dessous.",
+        "data": {
+          "alarm_entity": "Alarme",
+          "alarm_away_states": "États considérés comme « absent »",
+          "return_time_entity": "Entité d'heure de retour (datetime / input_datetime)"
+        }
+      },
+      "thresholds": {
+        "title": "Seuils",
+        "data": {
+          "balance_point": "Seuil PAC / chaudière",
+          "summer_threshold": "Seuil mode été",
+          "frost_temp": "Hors gel"
+        }
+      }
+    },
+    "error": {
+      "wrong_domain": "Mauvais type d'entité",
+      "entity_not_found": "Entité introuvable"
+    },
+    "abort": {
+      "single_instance_allowed": "Déjà configuré"
+    }
+  },
+  "config_subentries": {
+    "group": {
+      "entry_type": "Groupe compresseur",
+      "initiate_flow": {
+        "user": "Ajouter : groupe compresseur",
+        "reconfigure": "Modifier"
+      },
+      "step": {
+        "user": {
+          "title": "Groupe compresseur",
+          "description": "Les splits d'une même unité extérieure ne tournent jamais dans des modes opposés. « auto » = mode déduit des splits actifs.",
+          "data": {
+            "name": "Nom",
+            "forced_mode": "Mode"
+          }
+        },
+        "reconfigure": {
+          "title": "Groupe compresseur",
+          "description": "Les splits d'une même unité extérieure ne tournent jamais dans des modes opposés. « auto » = mode déduit des splits actifs.",
+          "data": {
+            "name": "Nom",
+            "forced_mode": "Mode"
+          }
+        }
+      },
+      "error": {},
+      "abort": {
+        "reconfigure_successful": "Enregistré"
+      }
+    },
+    "split": {
+      "entry_type": "Split",
+      "initiate_flow": {
+        "user": "Ajouter : split",
+        "reconfigure": "Modifier"
+      },
+      "step": {
+        "user": {
+          "title": "Split",
+          "description": "L'interrupteur allume et éteint le split ; l'entité climate règle seulement le mode et la consigne ; l'entité fan reçoit le preset ventilateur global.",
+          "data": {
+            "name": "Nom",
+            "group": "Groupe compresseur",
+            "switch_entity": "Interrupteur marche/arrêt",
+            "climate_entity": "Entité climate (mode et consigne)",
+            "fan_entity": "Entité fan (preset ventilateur)"
+          }
+        },
+        "reconfigure": {
+          "title": "Split",
+          "description": "L'interrupteur allume et éteint le split ; l'entité climate règle seulement le mode et la consigne ; l'entité fan reçoit le preset ventilateur global.",
+          "data": {
+            "name": "Nom",
+            "group": "Groupe compresseur",
+            "switch_entity": "Interrupteur marche/arrêt",
+            "climate_entity": "Entité climate (mode et consigne)",
+            "fan_entity": "Entité fan (preset ventilateur)"
+          }
+        }
+      },
+      "error": {
+        "wrong_domain": "Mauvais type d'entité",
+        "entity_not_found": "Entité introuvable",
+        "no_group": "Créez d'abord un groupe compresseur",
+        "split_already_used": "Ce split est déjà déclaré"
+      },
+      "abort": {
+        "reconfigure_successful": "Enregistré"
+      }
+    },
+    "room": {
+      "entry_type": "Pièce",
+      "initiate_flow": {
+        "user": "Ajouter : pièce",
+        "reconfigure": "Modifier"
+      },
+      "step": {
+        "user": {
+          "title": "Pièce",
+          "description": "Une pièce doit avoir au moins un split ou la chaudière.",
+          "data": {
+            "name": "Nom",
+            "area": "Zone",
+            "temperature_sensor": "Sonde de température de la pièce",
+            "splits": "Splits",
+            "has_boiler": "Chauffée par la chaudière (radiateurs)",
+            "window_sensors": "Capteurs de fenêtre",
+            "schedule": "Planning (global si vide)",
+            "absence_temp": "Consigne d'absence (surcharge)",
+            "split_setpoint_offset": "Offset de consigne des splits",
+            "override_duration_min": "Durée d'un override",
+            "dnd_default_duration_min": "Durée « ne pas déranger » par défaut"
+          }
+        },
+        "reconfigure": {
+          "title": "Pièce",
+          "description": "Une pièce doit avoir au moins un split ou la chaudière.",
+          "data": {
+            "name": "Nom",
+            "area": "Zone",
+            "temperature_sensor": "Sonde de température de la pièce",
+            "splits": "Splits",
+            "has_boiler": "Chauffée par la chaudière (radiateurs)",
+            "window_sensors": "Capteurs de fenêtre",
+            "schedule": "Planning (global si vide)",
+            "absence_temp": "Consigne d'absence (surcharge)",
+            "split_setpoint_offset": "Offset de consigne des splits",
+            "override_duration_min": "Durée d'un override",
+            "dnd_default_duration_min": "Durée « ne pas déranger » par défaut"
+          }
+        }
+      },
+      "error": {
+        "wrong_domain": "Mauvais type d'entité",
+        "entity_not_found": "Entité introuvable",
+        "no_source": "Choisissez au moins un split ou la chaudière",
+        "split_in_other_room": "Un split appartient déjà à une autre pièce"
+      },
+      "abort": {
+        "reconfigure_successful": "Enregistré"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Climate Controller",
+        "menu_options": {
+          "global": "Entités et seuils",
+          "presets": "Presets",
+          "schedules": "Plannings",
+          "advanced": "Avancé"
+        }
+      },
+      "global": {
+        "title": "Entités et seuils",
+        "data": {
+          "outdoor_sensor": "Sonde de température extérieure",
+          "weather_entity": "Entité météo de secours",
+          "boiler_entity": "Chaudière (entité climate)",
+          "alarm_entity": "Alarme",
+          "alarm_away_states": "États considérés comme « absent »",
+          "return_time_entity": "Entité d'heure de retour (datetime / input_datetime)",
+          "balance_point": "Seuil PAC / chaudière",
+          "summer_threshold": "Seuil mode été",
+          "frost_temp": "Hors gel",
+          "boiler_reference_room": "Pièce du thermostat de la chaudière"
+        }
+      },
+      "presets": {
+        "title": "Presets",
+        "data": {
+          "presets": "Presets (un « nom: température » par ligne)"
+        }
+      },
+      "schedules": {
+        "title": "Plannings",
+        "data": {
+          "schedule": "Planning à modifier",
+          "default_schedule": "Planning par défaut"
+        }
+      },
+      "schedule_edit": {
+        "title": "Planning",
+        "description": "Une ligne par groupe de jours : `mon-fri 06:00 comfort, 22:00 night` (ou lun-ven). Jours : mon…sun / lun…dim, all, weekdays, weekend. Presets : {presets}. {error}",
+        "data": {
+          "name": "Nom",
+          "text": "Plages",
+          "delete": "Supprimer ce planning"
+        }
+      },
+      "advanced": {
+        "title": "Avancé",
+        "data": {
+          "balance_hysteresis": "Hystérésis du seuil",
+          "split_setpoint_offset": "Offset de consigne des splits",
+          "boiler_idle_setpoint": "Consigne de veille chaudière (au lieu de off)",
+          "min_cycle_min": "Cycle minimal des splits",
+          "boiler_min_cycle_min": "Délai minimal entre deux changements d'état de la chaudière (≥ 30 min)",
+          "window_open_delay_s": "Fenêtre : délai avant coupure",
+          "window_close_delay_s": "Fenêtre : délai de reprise",
+          "override_duration_min": "Durée d'un override",
+          "dnd_default_duration_min": "Durée « ne pas déranger » par défaut",
+          "long_absence_h": "Absence longue à partir de",
+          "absence_temp": "Consigne d'absence (surcharge)",
+          "fault_timeout_min": "Délai de défaillance (consigne non atteinte)",
+          "fault_retry_min": "Délai de réessai après défaillance",
+          "target_tolerance": "Tolérance consigne atteinte",
+          "preheat_margin": "Marge de préchauffage (ratio)",
+          "preheat_max_split_h": "Préchauffage max avec un split",
+          "preheat_max_boiler_h": "Préchauffage max avec la chaudière"
+        }
+      }
+    },
+    "error": {
+      "wrong_domain": "Mauvais type d'entité",
+      "entity_not_found": "Entité introuvable",
+      "invalid_presets": "Un « nom: température » par ligne (nom en minuscules)",
+      "preset_in_use": "Un planning utilise un preset supprimé",
+      "invalid_schedule": "Planning invalide",
+      "last_schedule": "Le dernier planning ne peut pas être supprimé"
+    }
+  },
+  "selector": {
+    "alarm_states": {
+      "options": {
+        "armed_away": "Armé absent",
+        "armed_vacation": "Armé vacances",
+        "armed_custom_bypass": "Armé personnalisé",
+        "armed_home": "Armé présent",
+        "armed_night": "Armé nuit"
+      }
+    },
+    "forced_mode": {
+      "options": {
+        "auto": "Automatique",
+        "heat": "Chauffage (forcé)",
+        "cool": "Climatisation (forcée)"
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "room": {
+        "name": "Thermostat"
+      }
+    },
+    "sensor": {
+      "active_source": {
+        "name": "Source active",
+        "state": {
+          "split": "Split",
+          "boiler": "Chaudière",
+          "none": "Aucune"
+        }
+      },
+      "decision": {
+        "name": "Décision",
+        "state": {
+          "schedule": "Planning",
+          "manual": "Manuel",
+          "manual_off": "Arrêt",
+          "preheat": "Préchauffage",
+          "away_short": "Absence courte",
+          "away_long": "Absence longue",
+          "override": "Override manuel",
+          "dnd": "Ne pas déranger",
+          "window": "Fenêtre ouverte",
+          "frost": "Hors gel",
+          "summer": "Été",
+          "fault_fallback": "Bascule sur défaillance",
+          "sensor_unavailable": "Sonde indisponible",
+          "min_cycle_hold": "Cycle minimal"
+        }
+      },
+      "target": {
+        "name": "Consigne effective"
+      },
+      "next_preheat": {
+        "name": "Prochain préchauffage"
+      },
+      "heat_rate_split": {
+        "name": "Vitesse de chauffe apprise (split)"
+      },
+      "heat_rate_boiler": {
+        "name": "Vitesse de chauffe apprise (chaudière)"
+      },
+      "group_mode": {
+        "name": "Mode",
+        "state": {
+          "heat": "Chauffage",
+          "cool": "Climatisation",
+          "idle": "Inactif"
+        }
+      },
+      "active_splits": {
+        "name": "Splits actifs"
+      },
+      "outdoor_temp": {
+        "name": "Température extérieure"
+      },
+      "heat_strategy": {
+        "name": "Stratégie de chauffe",
+        "state": {
+          "heat_pump": "PAC",
+          "boiler": "Chaudière",
+          "summer": "Été"
+        }
+      },
+      "presence": {
+        "name": "Présence",
+        "state": {
+          "home": "Présent",
+          "away_short": "Absence courte",
+          "away_long": "Absence longue",
+          "away_unknown_return": "Absent, retour inconnu"
+        }
+      }
+    },
+    "binary_sensor": {
+      "window": {
+        "name": "Fenêtre"
+      },
+      "split_fault": {
+        "name": "Défaillance split"
+      },
+      "boiler_fault": {
+        "name": "Défaillance chaudière"
+      },
+      "summer_mode": {
+        "name": "Mode été"
+      }
+    },
+    "switch": {
+      "do_not_disturb": {
+        "name": "Ne pas déranger"
+      },
+      "pause": {
+        "name": "Pause"
+      }
+    },
+    "number": {
+      "dnd_duration": {
+        "name": "Durée ne pas déranger"
+      }
+    },
+    "button": {
+      "cancel_override": {
+        "name": "Annuler l'override"
+      }
+    },
+    "select": {
+      "fan_preset": {
+        "name": "Preset ventilateur"
+      }
+    },
+    "datetime": {
+      "return_time": {
+        "name": "Heure de retour"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Climate Controller n'est pas chargé"
+    },
+    "not_a_room": {
+      "message": "{entity_id} n'est pas une entité de pièce de Climate Controller"
+    }
+  },
+  "services": {
+    "set_return_time": {
+      "name": "Fixer l'heure de retour",
+      "description": "Heure de retour prévue pendant une absence.",
+      "fields": {
+        "return_time": {
+          "name": "Heure de retour",
+          "description": "Date et heure."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Ou une durée à partir de maintenant."
+        }
+      }
+    },
+    "set_dnd": {
+      "name": "Ne pas déranger",
+      "description": "Ne plus piloter les splits de la pièce ; la chaudière chauffe la pièce.",
+      "fields": {
+        "entity_id": {
+          "name": "Pièce",
+          "description": "Thermostat de la pièce."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Par défaut : durée DND de la pièce."
+        }
+      }
+    },
+    "clear_dnd": {
+      "name": "Fin du ne pas déranger",
+      "description": "Termine le ne pas déranger maintenant.",
+      "fields": {
+        "entity_id": {
+          "name": "Pièce",
+          "description": "Thermostat de la pièce."
+        }
+      }
+    },
+    "clear_override": {
+      "name": "Annuler l'override",
+      "description": "Rend la main au planning immédiatement.",
+      "fields": {
+        "entity_id": {
+          "name": "Pièce",
+          "description": "Thermostat de la pièce."
+        }
+      }
+    },
+    "reset_learning": {
+      "name": "Réinitialiser l'apprentissage",
+      "description": "Oublie les vitesses de chauffe apprises d'une pièce.",
+      "fields": {
+        "entity_id": {
+          "name": "Pièce",
+          "description": "Thermostat de la pièce."
+        },
+        "source": {
+          "name": "Source",
+          "description": "split ou boiler (les deux si vide)."
+        }
+      }
+    }
+  }
+}

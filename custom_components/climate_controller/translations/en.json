@@ -1,0 +1,453 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Climate Controller",
+        "description": "Outdoor temperature and boiler.",
+        "data": {
+          "outdoor_sensor": "Outdoor temperature sensor",
+          "weather_entity": "Fallback weather entity",
+          "boiler_entity": "Boiler (climate entity)"
+        }
+      },
+      "absence": {
+        "title": "Absence",
+        "description": "The alarm drives absences. The return time comes from the set_return_time action or the entity below.",
+        "data": {
+          "alarm_entity": "Alarm panel",
+          "alarm_away_states": "States meaning 'away'",
+          "return_time_entity": "Return time entity (datetime / input_datetime)"
+        }
+      },
+      "thresholds": {
+        "title": "Thresholds",
+        "data": {
+          "balance_point": "Heat pump / boiler balance point",
+          "summer_threshold": "Summer mode threshold",
+          "frost_temp": "Frost protection"
+        }
+      }
+    },
+    "error": {
+      "wrong_domain": "Wrong entity type",
+      "entity_not_found": "Entity not found"
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured"
+    }
+  },
+  "config_subentries": {
+    "group": {
+      "entry_type": "Compressor group",
+      "initiate_flow": {
+        "user": "Add compressor group",
+        "reconfigure": "Edit"
+      },
+      "step": {
+        "user": {
+          "title": "Compressor group",
+          "description": "Splits sharing one outdoor unit never run in opposite modes. 'auto' = mode deduced from running splits.",
+          "data": {
+            "name": "Name",
+            "forced_mode": "Mode"
+          }
+        },
+        "reconfigure": {
+          "title": "Compressor group",
+          "description": "Splits sharing one outdoor unit never run in opposite modes. 'auto' = mode deduced from running splits.",
+          "data": {
+            "name": "Name",
+            "forced_mode": "Mode"
+          }
+        }
+      },
+      "error": {},
+      "abort": {
+        "reconfigure_successful": "Saved"
+      }
+    },
+    "split": {
+      "entry_type": "Split",
+      "initiate_flow": {
+        "user": "Add split",
+        "reconfigure": "Edit"
+      },
+      "step": {
+        "user": {
+          "title": "Split",
+          "description": "The switch turns the split on and off; the climate entity only sets mode and setpoint; the fan entity gets the global fan preset.",
+          "data": {
+            "name": "Name",
+            "group": "Compressor group",
+            "switch_entity": "On/off switch",
+            "climate_entity": "Climate entity (mode and setpoint)",
+            "fan_entity": "Fan entity (fan preset)"
+          }
+        },
+        "reconfigure": {
+          "title": "Split",
+          "description": "The switch turns the split on and off; the climate entity only sets mode and setpoint; the fan entity gets the global fan preset.",
+          "data": {
+            "name": "Name",
+            "group": "Compressor group",
+            "switch_entity": "On/off switch",
+            "climate_entity": "Climate entity (mode and setpoint)",
+            "fan_entity": "Fan entity (fan preset)"
+          }
+        }
+      },
+      "error": {
+        "wrong_domain": "Wrong entity type",
+        "entity_not_found": "Entity not found",
+        "no_group": "Create a compressor group first",
+        "split_already_used": "This split is already declared"
+      },
+      "abort": {
+        "reconfigure_successful": "Saved"
+      }
+    },
+    "room": {
+      "entry_type": "Room",
+      "initiate_flow": {
+        "user": "Add room",
+        "reconfigure": "Edit"
+      },
+      "step": {
+        "user": {
+          "title": "Room",
+          "description": "A room needs at least one split or the boiler.",
+          "data": {
+            "name": "Name",
+            "area": "Area",
+            "temperature_sensor": "Room temperature sensor",
+            "splits": "Splits",
+            "has_boiler": "Heated by the boiler (radiators)",
+            "window_sensors": "Window sensors",
+            "schedule": "Schedule (default if empty)",
+            "absence_temp": "Absence target (overrides the global one)",
+            "split_setpoint_offset": "Split setpoint offset",
+            "override_duration_min": "Override duration",
+            "dnd_default_duration_min": "Default do-not-disturb duration"
+          }
+        },
+        "reconfigure": {
+          "title": "Room",
+          "description": "A room needs at least one split or the boiler.",
+          "data": {
+            "name": "Name",
+            "area": "Area",
+            "temperature_sensor": "Room temperature sensor",
+            "splits": "Splits",
+            "has_boiler": "Heated by the boiler (radiators)",
+            "window_sensors": "Window sensors",
+            "schedule": "Schedule (default if empty)",
+            "absence_temp": "Absence target (overrides the global one)",
+            "split_setpoint_offset": "Split setpoint offset",
+            "override_duration_min": "Override duration",
+            "dnd_default_duration_min": "Default do-not-disturb duration"
+          }
+        }
+      },
+      "error": {
+        "wrong_domain": "Wrong entity type",
+        "entity_not_found": "Entity not found",
+        "no_source": "Choose at least one split or the boiler",
+        "split_in_other_room": "A split belongs to another room"
+      },
+      "abort": {
+        "reconfigure_successful": "Saved"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Climate Controller",
+        "menu_options": {
+          "global": "Entities and thresholds",
+          "presets": "Presets",
+          "schedules": "Schedules",
+          "advanced": "Advanced"
+        }
+      },
+      "global": {
+        "title": "Entities and thresholds",
+        "data": {
+          "outdoor_sensor": "Outdoor temperature sensor",
+          "weather_entity": "Fallback weather entity",
+          "boiler_entity": "Boiler (climate entity)",
+          "alarm_entity": "Alarm panel",
+          "alarm_away_states": "States meaning 'away'",
+          "return_time_entity": "Return time entity (datetime / input_datetime)",
+          "balance_point": "Heat pump / boiler balance point",
+          "summer_threshold": "Summer mode threshold",
+          "frost_temp": "Frost protection",
+          "boiler_reference_room": "Room of the boiler's thermostat"
+        }
+      },
+      "presets": {
+        "title": "Presets",
+        "data": {
+          "presets": "Presets (one 'name: temperature' per line)"
+        }
+      },
+      "schedules": {
+        "title": "Schedules",
+        "data": {
+          "schedule": "Schedule to edit",
+          "default_schedule": "Default schedule"
+        }
+      },
+      "schedule_edit": {
+        "title": "Schedule",
+        "description": "One line per group of days: `mon-fri 06:00 comfort, 22:00 night`. Days: mon…sun, all, weekdays, weekend. Presets: {presets}. {error}",
+        "data": {
+          "name": "Name",
+          "text": "Slots",
+          "delete": "Delete this schedule"
+        }
+      },
+      "advanced": {
+        "title": "Advanced",
+        "data": {
+          "balance_hysteresis": "Balance point hysteresis",
+          "split_setpoint_offset": "Split setpoint offset",
+          "boiler_idle_setpoint": "Boiler standby setpoint (instead of off)",
+          "min_cycle_min": "Split minimum cycle",
+          "boiler_min_cycle_min": "Boiler minimum time between state changes (≥ 30 min)",
+          "window_open_delay_s": "Window: delay before stopping",
+          "window_close_delay_s": "Window: delay before resuming",
+          "override_duration_min": "Override duration",
+          "dnd_default_duration_min": "Default do-not-disturb duration",
+          "long_absence_h": "Long absence from",
+          "absence_temp": "Absence target (overrides the global one)",
+          "fault_timeout_min": "Fault delay (target not reached)",
+          "fault_retry_min": "Retry delay after a fault",
+          "target_tolerance": "Target tolerance",
+          "preheat_margin": "Preheat safety margin (ratio)",
+          "preheat_max_split_h": "Max preheat with a split",
+          "preheat_max_boiler_h": "Max preheat with the boiler"
+        }
+      }
+    },
+    "error": {
+      "wrong_domain": "Wrong entity type",
+      "entity_not_found": "Entity not found",
+      "invalid_presets": "Use one 'name: temperature' per line (lowercase name)",
+      "preset_in_use": "A schedule uses a preset that would disappear",
+      "invalid_schedule": "Invalid schedule",
+      "last_schedule": "The last schedule cannot be deleted"
+    }
+  },
+  "selector": {
+    "alarm_states": {
+      "options": {
+        "armed_away": "Armed away",
+        "armed_vacation": "Armed vacation",
+        "armed_custom_bypass": "Armed custom",
+        "armed_home": "Armed home",
+        "armed_night": "Armed night"
+      }
+    },
+    "forced_mode": {
+      "options": {
+        "auto": "Automatic",
+        "heat": "Heat (forced)",
+        "cool": "Cool (forced)"
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "room": {
+        "name": "Thermostat"
+      }
+    },
+    "sensor": {
+      "active_source": {
+        "name": "Active source",
+        "state": {
+          "split": "Split",
+          "boiler": "Boiler",
+          "none": "None"
+        }
+      },
+      "decision": {
+        "name": "Decision",
+        "state": {
+          "schedule": "Schedule",
+          "manual": "Manual",
+          "manual_off": "Off",
+          "preheat": "Preheating",
+          "away_short": "Short absence",
+          "away_long": "Long absence",
+          "override": "Manual override",
+          "dnd": "Do not disturb",
+          "window": "Window open",
+          "frost": "Frost protection",
+          "summer": "Summer",
+          "fault_fallback": "Fault fallback",
+          "sensor_unavailable": "Sensor unavailable",
+          "min_cycle_hold": "Minimum cycle"
+        }
+      },
+      "target": {
+        "name": "Effective target"
+      },
+      "next_preheat": {
+        "name": "Next preheat"
+      },
+      "heat_rate_split": {
+        "name": "Learned heat rate (split)"
+      },
+      "heat_rate_boiler": {
+        "name": "Learned heat rate (boiler)"
+      },
+      "group_mode": {
+        "name": "Mode",
+        "state": {
+          "heat": "Heat",
+          "cool": "Cool",
+          "idle": "Idle"
+        }
+      },
+      "active_splits": {
+        "name": "Active splits"
+      },
+      "outdoor_temp": {
+        "name": "Outdoor temperature"
+      },
+      "heat_strategy": {
+        "name": "Heat strategy",
+        "state": {
+          "heat_pump": "Heat pump",
+          "boiler": "Boiler",
+          "summer": "Summer"
+        }
+      },
+      "presence": {
+        "name": "Presence",
+        "state": {
+          "home": "Home",
+          "away_short": "Short absence",
+          "away_long": "Long absence",
+          "away_unknown_return": "Away, return unknown"
+        }
+      }
+    },
+    "binary_sensor": {
+      "window": {
+        "name": "Window"
+      },
+      "split_fault": {
+        "name": "Split fault"
+      },
+      "boiler_fault": {
+        "name": "Boiler fault"
+      },
+      "summer_mode": {
+        "name": "Summer mode"
+      }
+    },
+    "switch": {
+      "do_not_disturb": {
+        "name": "Do not disturb"
+      },
+      "pause": {
+        "name": "Pause"
+      }
+    },
+    "number": {
+      "dnd_duration": {
+        "name": "Do not disturb duration"
+      }
+    },
+    "button": {
+      "cancel_override": {
+        "name": "Cancel override"
+      }
+    },
+    "select": {
+      "fan_preset": {
+        "name": "Fan preset"
+      }
+    },
+    "datetime": {
+      "return_time": {
+        "name": "Return time"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Climate Controller is not loaded"
+    },
+    "not_a_room": {
+      "message": "{entity_id} is not a Climate Controller room entity"
+    }
+  },
+  "services": {
+    "set_return_time": {
+      "name": "Set return time",
+      "description": "Expected return time during an absence.",
+      "fields": {
+        "return_time": {
+          "name": "Return time",
+          "description": "Date and time."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Or a duration from now."
+        }
+      }
+    },
+    "set_dnd": {
+      "name": "Do not disturb",
+      "description": "Stop controlling the room's splits; the boiler heats the room.",
+      "fields": {
+        "entity_id": {
+          "name": "Room",
+          "description": "Room thermostat."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Default: the room's DND duration."
+        }
+      }
+    },
+    "clear_dnd": {
+      "name": "End do not disturb",
+      "description": "End do not disturb now.",
+      "fields": {
+        "entity_id": {
+          "name": "Room",
+          "description": "Room thermostat."
+        }
+      }
+    },
+    "clear_override": {
+      "name": "Cancel override",
+      "description": "Give the room back to the schedule now.",
+      "fields": {
+        "entity_id": {
+          "name": "Room",
+          "description": "Room thermostat."
+        }
+      }
+    },
+    "reset_learning": {
+      "name": "Reset learning",
+      "description": "Forget the learned heat rates of a room.",
+      "fields": {
+        "entity_id": {
+          "name": "Room",
+          "description": "Room thermostat."
+        },
+        "source": {
+          "name": "Source",
+          "description": "split or boiler (both if empty)."
+        }
+      }
+    }
+  }
+}
