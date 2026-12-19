@@ -1,0 +1,13 @@
+{
+  "domain": "climate_controller",
+  "name": "Climate Controller",
+  "codeowners": ["@prcaen"],
+  "config_flow": true,
+  "documentation": "https://github.com/prcaen/climate-controller",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/prcaen/climate-controller/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

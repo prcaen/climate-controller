@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "sensor": {
+      "active_source": { "default": "mdi:fire", "state": { "split": "mdi:heat-pump", "boiler": "mdi:water-boiler", "none": "mdi:fire-off" } },
+      "decision": { "default": "mdi:head-cog" },
+      "target": { "default": "mdi:thermometer-check" },
+      "next_preheat": { "default": "mdi:clock-start" },
+      "heat_rate_split": { "default": "mdi:chart-line" },
+      "heat_rate_boiler": { "default": "mdi:chart-line" },
+      "group_mode": { "default": "mdi:hvac", "state": { "heat": "mdi:fire", "cool": "mdi:snowflake", "idle": "mdi:hvac-off" } },
+      "active_splits": { "default": "mdi:counter" },
+      "heat_strategy": { "default": "mdi:swap-horizontal", "state": { "heat_pump": "mdi:heat-pump", "boiler": "mdi:water-boiler", "summer": "mdi:weather-sunny" } },
+      "presence": { "default": "mdi:home-account", "state": { "home": "mdi:home", "away_short": "mdi:home-export-outline", "away_long": "mdi:airplane", "away_unknown_return": "mdi:home-alert" } }
+    },
+    "switch": {
+      "do_not_disturb": { "default": "mdi:sleep" },
+      "pause": { "default": "mdi:pause-circle" }
+    },
+    "number": { "dnd_duration": { "default": "mdi:timer-outline" } },
+    "button": { "cancel_override": { "default": "mdi:restore" } },
+    "select": { "fan_preset": { "default": "mdi:fan" } },
+    "datetime": { "return_time": { "default": "mdi:home-clock" } }
+  },
+  "services": {
+    "set_return_time": { "service": "mdi:home-clock" },
+    "set_dnd": { "service": "mdi:sleep" },
+    "clear_dnd": { "service": "mdi:sleep-off" },
+    "clear_override": { "service": "mdi:restore" },
+    "reset_learning": { "service": "mdi:school-outline" }
+  }
+}

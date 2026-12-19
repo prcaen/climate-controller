@@ -1,0 +1,57 @@
+set_return_time:
+  fields:
+    return_time:
+      selector:
+        datetime:
+    duration:
+      selector:
+        duration:
+
+set_dnd:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: climate_controller
+          domain: climate
+          multiple: true
+    duration:
+      selector:
+        duration:
+
+clear_dnd:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: climate_controller
+          domain: climate
+          multiple: true
+
+clear_override:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: climate_controller
+          domain: climate
+          multiple: true
+
+reset_learning:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: climate_controller
+          domain: climate
+          multiple: true
+    source:
+      selector:
+        select:
+          options:
+            - split
+            - boiler
