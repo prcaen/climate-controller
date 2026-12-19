@@ -56,6 +56,14 @@ Every decision is written to the logbook, in English or French, with its reason.
 - Compressor sharing: when a group's compressor already runs, another room of the group within 0.1 °C of its target starts now.
 - Preheating uses the hourly forecast of the weather entity when available.
 
+## Example dashboard
+
+[`examples/dashboard.yaml`](examples/dashboard.yaml) is a ready-to-paste dashboard (standard cards only): global status (outdoor temperature, strategy, presence, return time, pause, fan preset, logbook) and, per room, the thermostat, active source, effective target, decision, next preheat, the split's switch and climate entities, window, do-not-disturb and cancel-override.
+
+1. **Settings → Dashboards → Add dashboard → New dashboard from scratch**.
+2. Open it, **⋮ → Edit dashboard → ⋮ → Raw configuration editor**, paste the file, save.
+3. Replace `salon` / `chambre` with your room names and `switch.split_*` / `climate.split_*` with your split entities (the ids in the file assume Home Assistant in French). Duplicate a room section for each extra room.
+
 ## Boiler protection
 
 The boiler never changes state (heating ↔ standby) less than 30 minutes after the previous change, with no exception (not even frost protection or an open window). A manual change on the boiler restarts the counter, which is persisted across restarts. The boiler is never sent `off`: standby is a 12 °C setpoint.
