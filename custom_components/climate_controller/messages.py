@@ -23,6 +23,7 @@ REASONS = {
         "fault_fallback": "fallback after a fault",
         "sensor_unavailable": "room sensor unavailable (safety)",
         "min_cycle_hold": "minimum cycle",
+        "quiet_hours": "quiet hours (splits off)",
     },
     "fr": {
         "schedule": "planning",
@@ -39,6 +40,7 @@ REASONS = {
         "fault_fallback": "bascule après défaillance",
         "sensor_unavailable": "sonde indisponible (sécurité)",
         "min_cycle_hold": "cycle minimal",
+        "quiet_hours": "plage silence (splits arrêtés)",
     },
 }
 SOURCES = {

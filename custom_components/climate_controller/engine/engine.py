@@ -30,7 +30,7 @@ from .models import (
     SplitState,
     Strategy,
 )
-from .rules import Intent, compute_intent, update_frost, update_sensor_safety, update_window
+from .rules import Intent, compute_intent, in_quiet_hours, update_frost, update_sensor_safety, update_window
 
 HEAT = "heat"
 COOL = "cool"
@@ -333,6 +333,12 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         intent = compute_intent(
             cfg, room_cfg, room, snap, state, strategy, presence, outdoor, state.absence.return_time, events
         )
+        # Quiet hours: the room's splits never run (frost protection excepted).
+        if room_cfg.split_ids and not intent.frost and in_quiet_hours(room_cfg, now, snap.tz):
+            intent.quiet = True
+            intent.allow_split = False
+            if intent.reason in (Reason.SCHEDULE, Reason.MANUAL, Reason.PREHEAT):
+                intent.reason = Reason.QUIET_HOURS
         intents[room_id] = intent
         source, is_fallback = _select_source(cfg, room_cfg, room.split_fault, intent, strategy, snap, state, group_lock)
         if is_fallback and intent.reason in (Reason.SCHEDULE, Reason.MANUAL, Reason.PREHEAT):
@@ -383,6 +389,14 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
             if overridden or manual_cool:
                 continue
             if intent.dnd:
+                continue
+            # Quiet hours: stop at once (noise), without waiting for the min cycle.
+            if intent.quiet:
+                if st.switch_on and _emit(
+                    SplitCommand(split_id, on=False), split_commands, suppressed, state, snap, frost=False
+                ):
+                    will_be_on[split_id] = False
+                    rt.last_off = now
                 continue
             if intent.target is None and intent.frost is False and not st.switch_on:
                 continue

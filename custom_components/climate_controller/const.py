@@ -67,6 +67,8 @@ CONF_ABSENCE_TEMP: Final = "absence_temp"
 CONF_OVERRIDE_MIN: Final = "override_duration_min"
 CONF_DND_MIN: Final = "dnd_default_duration_min"
 CONF_SPLIT_OFFSET: Final = "split_setpoint_offset"
+CONF_QUIET_START: Final = "quiet_start"
+CONF_QUIET_END: Final = "quiet_end"
 
 DEFAULT_ALARM_STATES: Final = ["armed_away"]
 DEFAULT_SCHEDULE_ID: Final = "default"

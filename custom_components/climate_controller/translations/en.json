@@ -124,6 +124,8 @@
             "has_boiler": "Heated by the boiler (radiators)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
+            "quiet_start": "Quiet hours: start (splits never run)",
+            "quiet_end": "Quiet hours: end",
             "absence_temp": "Absence target (overrides the global one)",
             "split_setpoint_offset": "Split setpoint offset",
             "override_duration_min": "Override duration",
@@ -141,6 +143,8 @@
             "has_boiler": "Heated by the boiler (radiators)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
+            "quiet_start": "Quiet hours: start (splits never run)",
+            "quiet_end": "Quiet hours: end",
             "absence_temp": "Absence target (overrides the global one)",
             "split_setpoint_offset": "Split setpoint offset",
             "override_duration_min": "Override duration",
@@ -152,7 +156,8 @@
         "wrong_domain": "Wrong entity type",
         "entity_not_found": "Entity not found",
         "no_source": "Choose at least one split or the boiler",
-        "split_in_other_room": "A split belongs to another room"
+        "split_in_other_room": "A split belongs to another room",
+        "quiet_incomplete": "Set both the start and the end"
       },
       "abort": {
         "reconfigure_successful": "Saved"
@@ -288,7 +293,8 @@
           "summer": "Summer",
           "fault_fallback": "Fault fallback",
           "sensor_unavailable": "Sensor unavailable",
-          "min_cycle_hold": "Minimum cycle"
+          "min_cycle_hold": "Minimum cycle",
+          "quiet_hours": "Quiet hours"
         }
       },
       "target": {

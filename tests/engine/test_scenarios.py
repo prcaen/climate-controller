@@ -338,3 +338,65 @@ def test_preheat_before_comfort_slot() -> None:
     assert d.rooms["office"].reason == Reason.PREHEAT
     assert d.rooms["office"].target == 20.0
     assert w.on("s_office")
+
+
+def _quiet_world(start: int = 22 * 60, end: int = 7 * 60) -> World:
+    from dataclasses import replace as dc_replace
+
+    w = World()
+    rooms = dict(w.cfg.rooms)
+    rooms["bedroom"] = dc_replace(rooms["bedroom"], quiet_start_min=start, quiet_end_min=end)
+    rooms["office"] = dc_replace(rooms["office"], quiet_start_min=start, quiet_end_min=end)
+    w.cfg = dc_replace(w.cfg, rooms=rooms)
+    return w
+
+
+def test_quiet_hours_no_split_at_night_boiler_instead() -> None:
+    w = _quiet_world()
+    w.now = local(0, 23)
+    w.temps["bedroom"] = 14.0
+    d = w.step()
+    assert not w.on("s_bed")
+    assert d.rooms["bedroom"].source == Source.BOILER
+    assert d.rooms["bedroom"].reason == Reason.QUIET_HOURS
+    # Split-only room: no heating at all (frost protection excepted).
+    w.temps["office"] = 14.0
+    d = w.advance()
+    assert not w.on("s_office")
+    assert d.rooms["office"].source == Source.NONE
+
+
+def test_quiet_hours_stop_running_split_at_once_and_block_preheat() -> None:
+    w = _quiet_world()
+    w.now = local(0, 21, 50)
+    w.temps["bedroom"] = 18.0
+    commands.set_room_target(w.cfg, w.state, "bedroom", 21.0, w.now, w.snapshot().tz)
+    w.step()
+    assert w.on("s_bed")
+    w.now = local(0, 22, 1)
+    w.step()
+    assert not w.on("s_bed")  # min cycle not awaited
+    w.now = local(1, 6, 30)  # preheat time for 07:00 comfort
+    w.temps["office"] = 16.0
+    w.step()
+    assert not w.on("s_office")
+    w.now = local(1, 7, 1)
+    w.step()
+    assert w.on("s_office")
+
+
+def test_quiet_hours_frost_still_uses_split() -> None:
+    w = _quiet_world()
+    w.now = local(0, 23)
+    w.temps["office"] = 11.5
+    w.step()
+    assert w.on("s_office")
+
+
+def test_quiet_hours_manual_start_is_respected() -> None:
+    w = _quiet_world()
+    w.now = local(0, 23)
+    commands.register_split_override(w.cfg, w.state, "s_bed", w.now)
+    w.splits["s_bed"] = SplitState(True, True, "heat", 22.0, "auto")
+    w.step()
+    assert w.on("s_bed")

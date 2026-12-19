@@ -124,6 +124,8 @@
             "has_boiler": "Chauffée par la chaudière (radiateurs)",
             "window_sensors": "Capteurs de fenêtre",
             "schedule": "Planning (global si vide)",
+            "quiet_start": "Plage silence : début (splits jamais en marche)",
+            "quiet_end": "Plage silence : fin",
             "absence_temp": "Consigne d'absence (surcharge)",
             "split_setpoint_offset": "Offset de consigne des splits",
             "override_duration_min": "Durée d'un override",
@@ -141,6 +143,8 @@
             "has_boiler": "Chauffée par la chaudière (radiateurs)",
             "window_sensors": "Capteurs de fenêtre",
             "schedule": "Planning (global si vide)",
+            "quiet_start": "Plage silence : début (splits jamais en marche)",
+            "quiet_end": "Plage silence : fin",
             "absence_temp": "Consigne d'absence (surcharge)",
             "split_setpoint_offset": "Offset de consigne des splits",
             "override_duration_min": "Durée d'un override",
@@ -152,7 +156,8 @@
         "wrong_domain": "Mauvais type d'entité",
         "entity_not_found": "Entité introuvable",
         "no_source": "Choisissez au moins un split ou la chaudière",
-        "split_in_other_room": "Un split appartient déjà à une autre pièce"
+        "split_in_other_room": "Un split appartient déjà à une autre pièce",
+        "quiet_incomplete": "Indiquez le début et la fin"
       },
       "abort": {
         "reconfigure_successful": "Enregistré"
@@ -288,7 +293,8 @@
           "summer": "Été",
           "fault_fallback": "Bascule sur défaillance",
           "sensor_unavailable": "Sonde indisponible",
-          "min_cycle_hold": "Cycle minimal"
+          "min_cycle_hold": "Cycle minimal",
+          "quiet_hours": "Plage silence"
         }
       },
       "target": {

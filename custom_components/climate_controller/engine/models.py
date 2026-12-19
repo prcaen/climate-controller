@@ -54,6 +54,7 @@ class Reason(StrEnum):
     FAULT_FALLBACK = "fault_fallback"
     SENSOR_UNAVAILABLE = "sensor_unavailable"
     MIN_CYCLE_HOLD = "min_cycle_hold"
+    QUIET_HOURS = "quiet_hours"
 
 
 class GroupMode(StrEnum):
@@ -154,6 +155,8 @@ class RoomConfig:
     override_duration_min: int | None = None
     dnd_default_min: int | None = None
     split_offset: float | None = None
+    quiet_start_min: int | None = None
+    quiet_end_min: int | None = None
 
 
 @dataclass(frozen=True)

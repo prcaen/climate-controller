@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 
 from . import learning
 from .models import (
@@ -40,6 +40,19 @@ class Intent:
     next_preheat: datetime | None = None
     preheat_goal: datetime | None = None
     schedule_target: float | None = None
+    quiet: bool = False
+
+
+def in_quiet_hours(room_cfg: RoomConfig, now: datetime, tz: tzinfo) -> bool:
+    """True inside the room's quiet window (splits never run), across midnight too."""
+    start, end = room_cfg.quiet_start_min, room_cfg.quiet_end_min
+    if start is None or end is None or start == end:
+        return False
+    local = now.astimezone(tz)
+    minute = local.hour * 60 + local.minute
+    if start < end:
+        return start <= minute < end
+    return minute >= start or minute < end
 
 
 def update_sensor_safety(room: RoomState, temp: float | None, now: datetime, cfg: EngineConfig) -> None:

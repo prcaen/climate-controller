@@ -41,6 +41,8 @@ T = {
     "has_boiler": ("Heated by the boiler (radiators)", "Chauffée par la chaudière (radiateurs)"),
     "window_sensors": ("Window sensors", "Capteurs de fenêtre"),
     "schedule": ("Schedule (default if empty)", "Planning (global si vide)"),
+    "quiet_start": ("Quiet hours: start (splits never run)", "Plage silence : début (splits jamais en marche)"),
+    "quiet_end": ("Quiet hours: end", "Plage silence : fin"),
     "absence_temp": ("Absence target (overrides the global one)", "Consigne d'absence (surcharge)"),
     "split_setpoint_offset": ("Split setpoint offset", "Offset de consigne des splits"),
     "override_duration_min": ("Override duration", "Durée d'un override"),
@@ -106,6 +108,8 @@ ROOM = (
     "has_boiler",
     "window_sensors",
     "schedule",
+    "quiet_start",
+    "quiet_end",
     "absence_temp",
     "split_setpoint_offset",
     "override_duration_min",
@@ -129,6 +133,7 @@ REASONS = {
     "fault_fallback": ("Fault fallback", "Bascule sur défaillance"),
     "sensor_unavailable": ("Sensor unavailable", "Sonde indisponible"),
     "min_cycle_hold": ("Minimum cycle", "Cycle minimal"),
+    "quiet_hours": ("Quiet hours", "Plage silence"),
 }
 
 
@@ -216,6 +221,7 @@ def build(lang: int) -> dict:
                     "split_in_other_room": "A split belongs to another room"
                     if en
                     else "Un split appartient déjà à une autre pièce",
+                    "quiet_incomplete": "Set both the start and the end" if en else "Indiquez le début et la fin",
                 },
             ),
         },

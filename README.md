@@ -23,7 +23,7 @@ Everything is configured in the UI, in this order:
 1. **Integration**: outdoor temperature sensor, fallback weather entity, boiler `climate` entity (optional), alarm panel and its "away" states, optional `datetime` / `input_datetime` holding the return time, thresholds (balance point 2 °C, summer 21 °C, frost 12 °C).
 2. **Compressor groups** (`+ Add compressor group` on the integration page): one per outdoor unit.
 3. **Splits**: name, group, and the split's three entities: `switch` (on/off), `climate` (mode and setpoint, never used to turn off), `fan` (fan preset, optional).
-4. **Rooms**: temperature sensor, splits, heated by the boiler or not, window sensors, schedule, optional per-room overrides.
+4. **Rooms**: temperature sensor, splits, heated by the boiler or not, window sensors, schedule, optional **quiet hours** (for example 22:00 → 07:00 in a bedroom: the room's splits never run, not even for preheating; the boiler heats the room if it has radiators; frost protection and a split started by hand are the only exceptions), optional per-room overrides.
 5. **Options** (Configure):
    - *Entities and thresholds*, including **the room of the boiler's thermostat** (the living room). Defaults to the first room heated by the boiler.
    - *Presets*, one `name: temperature` per line. Shipped: `comfort: 20`, `night: 16`, `eco: 16`, `frost: 12`.
@@ -35,6 +35,8 @@ Everything is configured in the UI, in this order:
 
      or a living room `mon-fri 06:30 comfort, 22:00 night` / `sat-sun 08:00 comfort, 23:00 night`. Days: `mon`…`sun` (or `lun`…`dim`), ranges, `all`, `weekdays`, `weekend`.
    - *Advanced*: every parameter of the spec (min cycles, window delays, override and DND durations, fault delays, preheat margin…).
+
+Brand images (icon and logo, light and dark) ship in `custom_components/climate_controller/brand/` and are used by Home Assistant 2026.3 and later.
 
 ## Entities and actions
 

@@ -34,6 +34,8 @@ from .const import (
     CONF_HAS_BOILER,
     CONF_OUTDOOR_SENSOR,
     CONF_OVERRIDE_MIN,
+    CONF_QUIET_END,
+    CONF_QUIET_START,
     CONF_RETURN_ENTITY,
     CONF_SCHEDULE,
     CONF_SPLIT_OFFSET,
@@ -321,6 +323,12 @@ class RoomSubentryFlow(_BaseSubentryFlow):
         schema[vol.Optional(CONF_SCHEDULE, description={"suggested_value": defaults.get(CONF_SCHEDULE)})] = (
             selector.SelectSelector(selector.SelectSelectorConfig(options=schedules))
         )
+        schema[vol.Optional(CONF_QUIET_START, description={"suggested_value": defaults.get(CONF_QUIET_START)})] = (
+            selector.TimeSelector()
+        )
+        schema[vol.Optional(CONF_QUIET_END, description={"suggested_value": defaults.get(CONF_QUIET_END)})] = (
+            selector.TimeSelector()
+        )
         schema[vol.Optional(CONF_ABSENCE_TEMP, description={"suggested_value": defaults.get(CONF_ABSENCE_TEMP)})] = (
             _number(5, 25, 0.5, "°C")
         )
@@ -340,6 +348,8 @@ class RoomSubentryFlow(_BaseSubentryFlow):
         has_boiler = user_input.get(CONF_HAS_BOILER) and global_data(self._get_entry()).get(CONF_BOILER)
         if not user_input.get(CONF_SPLITS) and not has_boiler:
             errors["base"] = "no_source"
+        if bool(user_input.get(CONF_QUIET_START)) != bool(user_input.get(CONF_QUIET_END)):
+            errors[CONF_QUIET_END] = "quiet_incomplete"
         current = self._reconfigure_subentry_id if self.source == "reconfigure" else None
         for sub in self._get_entry().subentries.values():
             if sub.subentry_type != SUBENTRY_ROOM or sub.subentry_id == current:
