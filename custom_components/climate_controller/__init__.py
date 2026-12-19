@@ -1,4 +1,4 @@
-"""Climate Controller: heat pump splits + shared boiler, room by room."""
+"""Climate Controller: heat pump splits, room by room (the boiler runs on its own)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -40,7 +40,7 @@ SET_RETURN_SCHEMA = vol.All(
 )
 ROOM_SCHEMA = vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_ids})
 SET_DND_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("duration"): cv.positive_time_period})
-RESET_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("source"): vol.In(["split", "boiler"])})
+RESET_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("source"): vol.In(["split"])})
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -109,6 +109,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> bool:
     """Set up from a config entry."""
+    _remove_retired_entities(hass, entry)
     coordinator = ClimateControllerCoordinator(hass, entry)
     await coordinator.async_setup()
     entry.runtime_data = coordinator
@@ -116,6 +117,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateControllerConfigE
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await coordinator.async_evaluate()
     return True
+
+
+# Entities of the boiler control, removed in 0.2 (the boiler runs on its own).
+RETIRED_SUFFIXES = ("_boiler_fault", "_heat_rate_boiler")
+
+
+@callback
+def _remove_retired_entities(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> None:
+    registry = er.async_get(hass)
+    for reg in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg.unique_id.endswith(RETIRED_SUFFIXES):
+            registry.async_remove(reg.entity_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ClimateControllerConfigEntry) -> None:

@@ -24,8 +24,6 @@ from .const import (
     CONF_ALARM,
     CONF_ALARM_STATES,
     CONF_AREA,
-    CONF_BOILER,
-    CONF_BOILER_REFERENCE_ROOM,
     CONF_CLIMATE,
     CONF_DND_MIN,
     CONF_FAN,
@@ -99,7 +97,6 @@ def _global_schema(defaults: dict[str, Any]) -> vol.Schema:
         {
             vol.Required(CONF_OUTDOOR_SENSOR, default=defaults.get(CONF_OUTDOOR_SENSOR, vol.UNDEFINED)): _temp_sensor(),
             vol.Optional(CONF_WEATHER, description={"suggested_value": defaults.get(CONF_WEATHER)}): _entity("weather"),
-            vol.Optional(CONF_BOILER, description={"suggested_value": defaults.get(CONF_BOILER)}): _entity("climate"),
         }
     )
 
@@ -169,9 +166,7 @@ class ClimateControllerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Global entities."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = _validate_entities(
-                self.hass, user_input, {CONF_OUTDOOR_SENSOR: "sensor", CONF_WEATHER: "weather", CONF_BOILER: "climate"}
-            )
+            errors = _validate_entities(self.hass, user_input, {CONF_OUTDOOR_SENSOR: "sensor", CONF_WEATHER: "weather"})
             if not errors:
                 self._data.update(user_input)
                 return await self.async_step_absence()
@@ -349,8 +344,7 @@ class RoomSubentryFlow(_BaseSubentryFlow):
 
     def _validate(self, user_input: dict[str, Any]) -> dict[str, str]:
         errors = _validate_entities(self.hass, user_input, {CONF_TEMP_SENSOR: "sensor", CONF_WINDOWS: "binary_sensor"})
-        has_boiler = user_input.get(CONF_HAS_BOILER) and global_data(self._get_entry()).get(CONF_BOILER)
-        if not user_input.get(CONF_SPLITS) and not has_boiler:
+        if not user_input.get(CONF_SPLITS) and not user_input.get(CONF_HAS_BOILER):
             errors["base"] = "no_source"
         if bool(user_input.get(CONF_QUIET_START)) != bool(user_input.get(CONF_QUIET_END)):
             errors[CONF_QUIET_END] = "quiet_incomplete"
@@ -400,37 +394,25 @@ class ClimateControllerOptionsFlow(OptionsFlow):
         return self.async_show_menu(step_id="init", menu_options=["global", "presets", "schedules", "advanced"])
 
     async def async_step_global(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Entities, thresholds and the boiler's reference room."""
+        """Entities and thresholds."""
         entry = self.config_entry
         current = global_data(entry)
         errors: dict[str, str] = {}
-        rooms = _subentry_options(entry, SUBENTRY_ROOM)
         if user_input is not None:
-            ref = user_input.pop(CONF_BOILER_REFERENCE_ROOM, None)
             errors = _validate_entities(
                 self.hass,
                 user_input,
                 {
                     CONF_OUTDOOR_SENSOR: "sensor",
                     CONF_WEATHER: "weather",
-                    CONF_BOILER: "climate",
                     CONF_ALARM: "alarm_control_panel",
                 },
             )
             if not errors:
-                return self._save(**{OPT_GLOBAL: user_input, CONF_BOILER_REFERENCE_ROOM: ref})
+                return self._save(**{OPT_GLOBAL: user_input})
         schema = (
             _global_schema(current).extend(_absence_schema(current).schema).extend(_threshold_schema(current).schema)
         )
-        if rooms:
-            schema = schema.extend(
-                {
-                    vol.Optional(
-                        CONF_BOILER_REFERENCE_ROOM,
-                        description={"suggested_value": entry.options.get(CONF_BOILER_REFERENCE_ROOM)},
-                    ): selector.SelectSelector(selector.SelectSelectorConfig(options=rooms))
-                }
-            )
         return self.async_show_form(step_id="global", data_schema=schema, errors=errors)
 
     async def async_step_presets(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -538,9 +520,7 @@ class ClimateControllerOptionsFlow(OptionsFlow):
         limits: dict[str, tuple[float, float, float, str | None]] = {
             "balance_hysteresis": (0, 2, 0.1, "°C"),
             "split_setpoint_offset": (0, 5, 0.5, "°C"),
-            "boiler_idle_setpoint": (5, 16, 0.5, "°C"),
             "min_cycle_min": (0, 120, 1, "min"),
-            "boiler_min_cycle_min": (30, 180, 1, "min"),
             "window_open_delay_s": (0, 600, 5, "s"),
             "window_close_delay_s": (0, 1800, 5, "s"),
             "override_duration_min": (5, 1440, 5, "min"),
@@ -554,7 +534,6 @@ class ClimateControllerOptionsFlow(OptionsFlow):
             "target_tolerance": (0, 2, 0.1, "°C"),
             "preheat_margin": (0, 1, 0.05, None),
             "preheat_max_split_h": (0.5, 12, 0.5, "h"),
-            "preheat_max_boiler_h": (0.5, 12, 0.5, "h"),
         }
         schema = vol.Schema({vol.Required(key, default=current[key]): _number(*limits[key]) for key in ADVANCED_KEYS})
         return self.async_show_form(step_id="advanced", data_schema=schema)

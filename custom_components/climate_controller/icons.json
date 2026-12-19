@@ -6,7 +6,6 @@
       "target": { "default": "mdi:thermometer-check" },
       "next_preheat": { "default": "mdi:clock-start" },
       "heat_rate_split": { "default": "mdi:chart-line" },
-      "heat_rate_boiler": { "default": "mdi:chart-line" },
       "group_mode": { "default": "mdi:hvac", "state": { "heat": "mdi:fire", "cool": "mdi:snowflake", "idle": "mdi:hvac-off" } },
       "active_splits": { "default": "mdi:counter" },
       "heat_strategy": { "default": "mdi:swap-horizontal", "state": { "heat_pump": "mdi:heat-pump", "boiler": "mdi:water-boiler", "summer": "mdi:weather-sunny" } },

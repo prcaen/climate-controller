@@ -67,21 +67,11 @@ def register_split_override(cfg: EngineConfig, state: EngineState, split_id: str
     return until
 
 
-def register_boiler_override(cfg: EngineConfig, state: EngineState, now: datetime) -> datetime:
-    """Manual change on the boiler: suspends its control and restarts the 30-min counter."""
-    until = now + timedelta(minutes=cfg.settings.override_duration_min)
-    state.boiler.override_until = until
-    state.boiler.last_change = now
-    return until
-
-
 def clear_override(cfg: EngineConfig, state: EngineState, room_id: str) -> None:
     """Give the room back to the schedule now."""
     room_cfg = cfg.rooms[room_id]
     for split_id in room_cfg.split_ids:
         state.split_overrides.pop(split_id, None)
-    if room_cfg.has_boiler:
-        state.boiler.override_until = None
     room = state.room(room_id)
     if room.hvac_mode != RoomMode.HEAT:
         room.manual_target = None

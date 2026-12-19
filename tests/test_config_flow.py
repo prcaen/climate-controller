@@ -13,7 +13,6 @@ from custom_components.climate_controller.const import DOMAIN
 async def _states(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.outdoor", "5", {"device_class": "temperature"})
     hass.states.async_set("sensor.room", "19", {"device_class": "temperature"})
-    hass.states.async_set("climate.boiler", "heat")
     hass.states.async_set("alarm_control_panel.home", "disarmed")
     hass.states.async_set("switch.split", "off")
     hass.states.async_set("climate.split", "heat")
@@ -24,9 +23,7 @@ async def test_full_flow(hass: HomeAssistant) -> None:
     await _states(hass)
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"outdoor_sensor": "sensor.outdoor", "boiler_entity": "climate.boiler"}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"outdoor_sensor": "sensor.outdoor"})
     assert result["step_id"] == "absence"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"alarm_entity": "alarm_control_panel.home", "alarm_away_states": ["armed_away"]}

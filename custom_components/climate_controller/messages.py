@@ -59,14 +59,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "split_fault": "split fault ({cause}), retry at {retry_at}",
         "split_retry": "retrying the split after a fault",
         "split_fault_cleared": "split fault cleared, target reached",
-        "boiler_fault": "boiler fault ({cause}), retry at {retry_at}",
-        "boiler_retry": "retrying the boiler after a fault",
-        "boiler_fault_cleared": "boiler fault cleared",
-        "boiler_deferred": "boiler: switch to {to} deferred by {remaining_min} min (anti-short-cycle protection)",
-        "boiler_phase": "boiler: {phase} (setpoint {target} °C)",
-        "boiler_override": "boiler changed by hand: not controlled until {until}",
-        "boiler_override_end": "boiler override ended",
-        "override": "{split} changed by hand: not controlled until {until}",
+        "override": "{split} changed outside the integration ({detail}): not controlled until {until}",
         "override_end": "override ended, back to automatic control",
         "override_cleared": "override cancelled, back to the schedule",
         "dnd_start": "do not disturb for {minutes} min",
@@ -79,7 +72,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "return_time_set": "return time set to {return_time}",
         "presence": "presence: {presence}",
         "manual_cleared": "schedule transition: manual setting cleared",
-        "preheat_start": "preheating with the {source} for {target} °C at {goal}",
+        "preheat_start": "preheating with the splits for {target} °C at {goal}",
         "preheat_reached": "preheating reached its target ({deviation_min} min from the goal)",
         "learned": "learned heat rate {rate} °C/h (dead time {dead_time} min)",
         "learning_reset": "learning reset",
@@ -95,14 +88,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "split_fault": "split défaillant ({cause}), réessai à {retry_at}",
         "split_retry": "nouvel essai du split après défaillance",
         "split_fault_cleared": "défaillance du split levée, consigne atteinte",
-        "boiler_fault": "chaudière défaillante ({cause}), réessai à {retry_at}",
-        "boiler_retry": "nouvel essai de la chaudière après défaillance",
-        "boiler_fault_cleared": "défaillance de la chaudière levée",
-        "boiler_deferred": "chaudière : passage en {to} différé de {remaining_min} min, protection anti-court-cycle",
-        "boiler_phase": "chaudière : {phase} (consigne {target} °C)",
-        "boiler_override": "chaudière modifiée à la main : plus pilotée jusqu'à {until}",
-        "boiler_override_end": "fin de l'override de la chaudière",
-        "override": "{split} modifié à la main : plus piloté jusqu'à {until}",
+        "override": "{split} modifié hors de l'intégration ({detail}) : plus piloté jusqu'à {until}",
         "override_end": "fin de l'override, retour au pilotage automatique",
         "override_cleared": "override annulé, retour au planning",
         "dnd_start": "ne pas déranger pendant {minutes} min",
@@ -115,7 +101,7 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "return_time_set": "heure de retour fixée à {return_time}",
         "presence": "présence : {presence}",
         "manual_cleared": "transition du planning : réglage manuel effacé",
-        "preheat_start": "préchauffage lancé avec la {source} pour {target} °C à {goal}",
+        "preheat_start": "préchauffage lancé avec les splits pour {target} °C à {goal}",
         "preheat_reached": "préchauffage : consigne atteinte ({deviation_min} min d'écart)",
         "learned": "vitesse de chauffe apprise {rate} °C/h (temps mort {dead_time} min)",
         "learning_reset": "apprentissage réinitialisé",
@@ -126,8 +112,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "resume": "reprise du pilotage",
     },
 }
-
-_PHASES = {"en": {"heating": "heating", "idle": "standby"}, "fr": {"heating": "chauffe", "idle": "veille"}}
 
 
 def _time(value: Any) -> Any:
@@ -152,9 +136,13 @@ def describe(code: str, params: dict[str, Any], language: str) -> str:
         p["cause"] = CAUSES[lang].get(p["cause"], p["cause"])
     if p.get("source"):
         p["source"] = SOURCES[lang].get(p["source"], p["source"])
-    for key in ("phase", "to"):
-        if key in p:
-            p[key] = _PHASES[lang].get(p[key], p[key])
+    if code == "override":
+        p["detail"] = (
+            ", ".join(
+                f"{k} → {v}" for k, v in params.items() if k in ("state", "hvac_mode", "temperature", "preset_mode")
+            )
+            or "?"
+        )
     if code == "room":
         return _describe_room(p, lang)
     template = TEMPLATES[lang].get(code)
@@ -171,24 +159,29 @@ def _describe_room(p: dict[str, Any], lang: str) -> str:
     source = p.get("source") or ""
     target = p.get("target")
     heating = p.get("heating")
+    to_boiler = p.get("source") == SOURCES[lang]["boiler"]
     if lang == "fr":
         text = f"{reason} : " + (
             f"chauffe via {source} vers {target} °C"
             if heating
-            else (f"consigne {target} °C, {source}" if target is not None else "pas de chauffe")
+            else (
+                "chauffage laissé au thermostat de la chaudière"
+                if to_boiler
+                else (f"consigne {target} °C, {source}" if target is not None else "pas de chauffe")
+            )
         )
-        if p.get("boiler_limited_by"):
-            text += f" (chaudière limitée par le thermostat de {p['boiler_limited_by']})"
         if p.get("paused"):
             text = "en pause, aurait : " + text
     else:
         text = f"{reason}: " + (
             f"heating with {source} to {target} °C"
             if heating
-            else (f"target {target} °C, {source}" if target is not None else "no heating")
+            else (
+                "heating left to the boiler's own thermostat"
+                if to_boiler
+                else (f"target {target} °C, {source}" if target is not None else "no heating")
+            )
         )
-        if p.get("boiler_limited_by"):
-            text += f" (boiler limited by the {p['boiler_limited_by']} thermostat)"
         if p.get("paused"):
             text = "paused, would: " + text
     return text

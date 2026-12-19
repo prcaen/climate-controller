@@ -1,14 +1,14 @@
 # Climate Controller
 
-Custom [Home Assistant](https://www.home-assistant.io/) integration (domain `climate_controller`) that drives a multi-room heating and cooling setup combining heat pump splits (multi-split outdoor units) and a gas boiler.
+Custom [Home Assistant](https://www.home-assistant.io/) integration (domain `climate_controller`) that drives heat pump splits (multi-split outdoor units) room by room, in a home that also has a gas boiler with radiators. The boiler is never commanded: it runs on its own thermostat.
 
-For each room it picks the right heat source based on the day/night schedule, absences (alarm), outdoor temperature and room needs, with adaptive preheating, multi-split mode locking, boiler anti-short-cycling and safety rules (open windows, frost protection, manual overrides, unavailable sensors).
+For each room it decides whether the splits heat, based on the day/night schedule, absences (alarm), outdoor temperature and room needs, with adaptive preheating, multi-split mode locking and safety rules (open windows, frost protection, manual overrides, unavailable sensors). Below the heat pump / boiler balance point, the splits of rooms that also have radiators step aside and leave the heating to the boiler; rooms with splits only keep their splits.
 
 The functional and technical specification (in French) is in [docs/spec.md](docs/spec.md).
 
 ## Status
 
-v0.1.0, first implementation of the spec. Target: Home Assistant 2026.12 (tests run against the latest `pytest-homeassistant-custom-component`).
+v0.2.0: the boiler is no longer controlled (decided 2026-12-19). Target: Home Assistant 2026.12 (tests run against the latest `pytest-homeassistant-custom-component`).
 
 ## Installation
 
@@ -20,12 +20,12 @@ v0.1.0, first implementation of the spec. Target: Home Assistant 2026.12 (tests 
 
 Everything is configured in the UI, in this order:
 
-1. **Integration**: outdoor temperature sensor, fallback weather entity, boiler `climate` entity (optional), alarm panel and its "away" states, optional `datetime` / `input_datetime` holding the return time, thresholds (balance point 2 °C, summer 21 °C, frost 12 °C).
+1. **Integration**: outdoor temperature sensor, fallback weather entity, alarm panel and its "away" states, optional `datetime` / `input_datetime` holding the return time, thresholds (balance point 2 °C, summer 21 °C, frost 12 °C).
 2. **Compressor groups** (`+ Add compressor group` on the integration page): one per outdoor unit.
 3. **Splits**: name, group, and the split's three entities: `switch` (on/off), `climate` (mode and setpoint, never used to turn off), `fan` (fan preset, optional).
-4. **Rooms**: temperature sensor, splits, heated by the boiler or not, window sensors, schedule, optional **quiet hours** (for example 22:00 → 07:00 in a bedroom: the room's splits never run, not even for preheating; the boiler heats the room if it has radiators; frost protection and a split started by hand are the only exceptions), optional per-room overrides.
+4. **Rooms**: temperature sensor, splits, also heated by radiators or not, window sensors, schedule, optional **quiet hours** (for example 22:00 → 07:00 in a bedroom: the room's splits never run, not even for preheating; radiators, if any, keep heating on the boiler's thermostat; frost protection and a split started by hand are the only exceptions), optional per-room overrides.
 5. **Options** (Configure):
-   - *Entities and thresholds*, including **the room of the boiler's thermostat** (the living room). Defaults to the first room heated by the boiler.
+   - *Entities and thresholds*.
    - *Presets*, one `name: temperature` per line. Shipped: `comfort: 20`, `night: 16`, `eco: 16`, `frost: 12`.
    - *Schedules*, one line per group of days, for example a bathroom:
 
@@ -40,7 +40,7 @@ Brand images (icon and logo, light and dark) ship in `custom_components/climate_
 
 ## Entities and actions
 
-Per room: `climate` virtual thermostat (`auto` follows the schedule, `heat` keeps a manual target, `off`), active source, decision reason, effective target, next preheat, learned heat rates, window, split/boiler faults, do-not-disturb switch and duration, cancel-override button.
+Per room: `climate` virtual thermostat (`auto` follows the schedule, `heat` keeps a manual target, `off`), active source, decision reason, effective target, next preheat, learned split heat rate, window, split fault, do-not-disturb switch and duration, cancel-override button.
 Per compressor group: locked mode and running splits. Global: pause switch, outdoor temperature (with origin), heat strategy, presence, fan preset select, return time.
 
 Actions: `climate_controller.set_return_time` (`return_time` or `duration`, for your own "when are you back?" notification automation), `set_dnd`, `clear_dnd`, `clear_override`, `reset_learning`.
@@ -52,7 +52,7 @@ Every decision is written to the logbook, in English or French, with its reason.
 - Switching on: the switch first, then, once it confirms `on` (30 s at most), mode, setpoint and fan preset.
 - The setpoint is rounded up to the step the unit accepts (its `target_temp_step`, or the step set on the split, for example 1 °C for units driven through Matter) and kept within its min/max.
 - A call that gets no answer within 15 s is abandoned and logged; splits are driven in parallel.
-- Fault: a running source whose room does not gain 0.2 °C in 30 min is faulty (both values configurable).
+- Fault: running splits whose room does not gain 0.2 °C in 30 min are faulty (both values configurable); a room with radiators is then left to the boiler.
 - Compressor sharing: when a group's compressor already runs, another room of the group within 0.1 °C of its target starts now.
 - Preheating uses the hourly forecast of the weather entity when available.
 
@@ -64,18 +64,17 @@ Every decision is written to the logbook, in English or French, with its reason.
 2. Open it, **⋮ → Edit dashboard → ⋮ → Raw configuration editor**, paste the file, save.
 3. Replace `salon` / `chambre` with your room names and `switch.split_*` / `climate.split_*` with your split entities (the ids in the file assume Home Assistant in French). Duplicate a room section for each extra room.
 
-## Boiler protection
+## Boiler
 
-The boiler never changes state (heating ↔ standby) less than 30 minutes after the previous change, with no exception (not even frost protection or an open window). A manual change on the boiler restarts the counter, which is persisted across restarts. The boiler is never sent `off`: standby is a 12 °C setpoint.
+The integration sends nothing to the boiler and does not read it: the boiler runs on its own room thermostat. In a room with radiators, the `boiler` source means "splits off, heating left to the boiler's thermostat". Frost protection still uses the splits, whatever the outdoor temperature. Upgrading from 0.1 removes the old `boiler_fault` and `heat_rate_boiler` entities; the boiler entity and reference room saved in 0.1 are ignored.
 
 ## Choices made where the spec left room
 
 - Splits are their own subentry type (with a group selector) rather than a list inside the group form, so each split can be edited on its own.
-- The boiler's reference room is chosen in the options, because rooms are created after the initial setup.
 - An open window stops the room's splits even during DND or an override (the window rule has a higher priority).
 - Room sensor unavailable in summer mode: no heating (instead of heating at 16 °C).
 - A heating split stopped because someone started cooling on the same outdoor unit is stopped at once, without waiting for its minimum cycle.
-- Open questions of the spec use its proposals: reference room off / window open → boiler setpoint is that room's schedule target; a manual target lasts until the next schedule transition; split + boiler room below the balance point → boiler only.
+- Open questions of the spec use its proposals: a manual target lasts until the next schedule transition.
 
 ## Development
 

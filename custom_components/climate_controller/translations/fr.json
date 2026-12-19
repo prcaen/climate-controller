@@ -3,11 +3,10 @@
     "step": {
       "user": {
         "title": "Climate Controller",
-        "description": "Température extérieure et chaudière.",
+        "description": "Température extérieure.",
         "data": {
           "outdoor_sensor": "Sonde de température extérieure",
-          "weather_entity": "Entité météo de secours",
-          "boiler_entity": "Chaudière (entité climate)"
+          "weather_entity": "Entité météo de secours"
         }
       },
       "absence": {
@@ -117,13 +116,13 @@
       "step": {
         "user": {
           "title": "Pièce",
-          "description": "Une pièce doit avoir au moins un split ou la chaudière.",
+          "description": "Une pièce doit avoir au moins un split ou des radiateurs.",
           "data": {
             "name": "Nom",
             "area": "Zone",
             "temperature_sensor": "Sonde de température de la pièce",
             "splits": "Splits",
-            "has_boiler": "Chauffée par la chaudière (radiateurs)",
+            "has_boiler": "Aussi chauffée par radiateurs (chaudière sur son propre thermostat)",
             "window_sensors": "Capteurs de fenêtre",
             "schedule": "Planning (global si vide)",
             "quiet_start": "Plage silence : début (splits jamais en marche)",
@@ -136,13 +135,13 @@
         },
         "reconfigure": {
           "title": "Pièce",
-          "description": "Une pièce doit avoir au moins un split ou la chaudière.",
+          "description": "Une pièce doit avoir au moins un split ou des radiateurs.",
           "data": {
             "name": "Nom",
             "area": "Zone",
             "temperature_sensor": "Sonde de température de la pièce",
             "splits": "Splits",
-            "has_boiler": "Chauffée par la chaudière (radiateurs)",
+            "has_boiler": "Aussi chauffée par radiateurs (chaudière sur son propre thermostat)",
             "window_sensors": "Capteurs de fenêtre",
             "schedule": "Planning (global si vide)",
             "quiet_start": "Plage silence : début (splits jamais en marche)",
@@ -157,7 +156,7 @@
       "error": {
         "wrong_domain": "Mauvais type d'entité",
         "entity_not_found": "Entité introuvable",
-        "no_source": "Choisissez au moins un split ou la chaudière",
+        "no_source": "Choisissez au moins un split ou les radiateurs",
         "split_in_other_room": "Un split appartient déjà à une autre pièce",
         "quiet_incomplete": "Indiquez le début et la fin"
       },
@@ -182,14 +181,12 @@
         "data": {
           "outdoor_sensor": "Sonde de température extérieure",
           "weather_entity": "Entité météo de secours",
-          "boiler_entity": "Chaudière (entité climate)",
           "alarm_entity": "Alarme",
           "alarm_away_states": "États considérés comme « absent »",
           "return_time_entity": "Entité d'heure de retour (datetime / input_datetime)",
           "balance_point": "Seuil PAC / chaudière",
           "summer_threshold": "Seuil mode été",
-          "frost_temp": "Hors gel",
-          "boiler_reference_room": "Pièce du thermostat de la chaudière"
+          "frost_temp": "Hors gel"
         }
       },
       "presets": {
@@ -219,9 +216,7 @@
         "data": {
           "balance_hysteresis": "Hystérésis du seuil",
           "split_setpoint_offset": "Offset de consigne des splits",
-          "boiler_idle_setpoint": "Consigne de veille chaudière (au lieu de off)",
           "min_cycle_min": "Cycle minimal des splits",
-          "boiler_min_cycle_min": "Délai minimal entre deux changements d'état de la chaudière (≥ 30 min)",
           "window_open_delay_s": "Fenêtre : délai avant coupure",
           "window_close_delay_s": "Fenêtre : délai de reprise",
           "override_duration_min": "Durée d'un override",
@@ -234,8 +229,7 @@
           "fault_retry_min": "Délai de réessai après défaillance",
           "target_tolerance": "Tolérance consigne atteinte",
           "preheat_margin": "Marge de préchauffage (ratio)",
-          "preheat_max_split_h": "Préchauffage max avec un split",
-          "preheat_max_boiler_h": "Préchauffage max avec la chaudière"
+          "preheat_max_split_h": "Préchauffage max avec un split"
         }
       }
     },
@@ -277,7 +271,7 @@
         "name": "Source active",
         "state": {
           "split": "Split",
-          "boiler": "Chaudière",
+          "boiler": "Chaudière (son thermostat)",
           "none": "Aucune"
         }
       },
@@ -309,9 +303,6 @@
       },
       "heat_rate_split": {
         "name": "Vitesse de chauffe apprise (split)"
-      },
-      "heat_rate_boiler": {
-        "name": "Vitesse de chauffe apprise (chaudière)"
       },
       "group_mode": {
         "name": "Mode",
@@ -351,9 +342,6 @@
       },
       "split_fault": {
         "name": "Défaillance split"
-      },
-      "boiler_fault": {
-        "name": "Défaillance chaudière"
       },
       "summer_mode": {
         "name": "Mode été"
@@ -413,7 +401,7 @@
     },
     "set_dnd": {
       "name": "Ne pas déranger",
-      "description": "Ne plus piloter les splits de la pièce ; la chaudière chauffe la pièce.",
+      "description": "Ne plus piloter les splits de la pièce ; les radiateurs éventuels chauffent via le thermostat de la chaudière.",
       "fields": {
         "entity_id": {
           "name": "Pièce",
@@ -455,7 +443,7 @@
         },
         "source": {
           "name": "Source",
-          "description": "split ou boiler (les deux si vide)."
+          "description": "split (tout si vide)."
         }
       }
     }

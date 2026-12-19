@@ -8,7 +8,6 @@ from zoneinfo import ZoneInfo
 
 from custom_components.climate_controller.engine import decide
 from custom_components.climate_controller.engine.models import (
-    BoilerState,
     Decision,
     EngineConfig,
     EngineState,
@@ -28,8 +27,8 @@ DEFAULT = "all 07:00 comfort, 22:00 night"
 
 
 def make_config(**settings) -> EngineConfig:
-    """Living room (split + boiler, boiler reference), bedroom (split + boiler),
-    office (split only), bathroom (boiler only). Two splits share group north."""
+    """Living room (split + radiators), bedroom (split + radiators),
+    office (split only), bathroom (radiators only). Two splits share group north."""
     schedules = {
         "default": parse_schedule("default", "Default", DEFAULT, set(PRESETS)),
         "bath": parse_schedule(
@@ -59,8 +58,6 @@ def make_config(**settings) -> EngineConfig:
         presets=dict(PRESETS),
         schedules=schedules,
         default_schedule_id="default",
-        boiler_entity="climate.boiler",
-        boiler_reference_room="living",
     )
 
 
@@ -83,7 +80,6 @@ class World:
         self.alarm = False
         self.return_entity: datetime | None = None
         self.splits = {sid: SplitState(True, False, "heat", 20.0, "auto") for sid in self.cfg.splits}
-        self.boiler: BoilerState | None = BoilerState(True, "heat", 12.0)
         self.startup_grace = False
         self.forecast: tuple = ()
         self.last: Decision | None = None
@@ -100,7 +96,6 @@ class World:
             alarm_armed=self.alarm,
             return_time_entity=self.return_entity,
             splits=dict(self.splits),
-            boiler=self.boiler,
             startup_grace=self.startup_grace,
             outdoor_forecast=self.forecast,
         )
@@ -117,8 +112,6 @@ class World:
     def apply(self, decision: Decision) -> None:
         for cmd in decision.split_commands:
             self.splits[cmd.split_id] = _apply_split(self.splits[cmd.split_id], cmd)
-        if decision.boiler_command and self.boiler is not None:
-            self.boiler = replace(self.boiler, hvac_mode="heat", target_temp=decision.boiler_command.target_temp)
 
     def advance(self, minutes: float = 1, steps: int = 1, apply: bool = True) -> Decision:
         decision = self.last

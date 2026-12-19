@@ -35,7 +35,6 @@ SUBENTRY_GROUP: Final = "group"
 # Entry data (config flow)
 CONF_OUTDOOR_SENSOR: Final = "outdoor_sensor"
 CONF_WEATHER: Final = "weather_entity"
-CONF_BOILER: Final = "boiler_entity"
 CONF_ALARM: Final = "alarm_entity"
 CONF_ALARM_STATES: Final = "alarm_away_states"
 CONF_RETURN_ENTITY: Final = "return_time_entity"
@@ -46,7 +45,6 @@ OPT_PRESETS: Final = "presets"
 OPT_SCHEDULES: Final = "schedules"
 OPT_DEFAULT_SCHEDULE: Final = "default_schedule"
 OPT_ADVANCED: Final = "advanced"
-CONF_BOILER_REFERENCE_ROOM: Final = "boiler_reference_room"
 
 # Group subentry
 CONF_FORCED_MODE: Final = "forced_mode"
@@ -82,9 +80,7 @@ THRESHOLD_KEYS: Final = ("balance_point", "summer_threshold", "frost_temp")
 ADVANCED_KEYS: Final = (
     "balance_hysteresis",
     "split_setpoint_offset",
-    "boiler_idle_setpoint",
     "min_cycle_min",
-    "boiler_min_cycle_min",
     "window_open_delay_s",
     "window_close_delay_s",
     "override_duration_min",
@@ -98,7 +94,6 @@ ADVANCED_KEYS: Final = (
     "target_tolerance",
     "preheat_margin",
     "preheat_max_split_h",
-    "preheat_max_boiler_h",
 )
 
 SERVICE_SET_RETURN_TIME: Final = "set_return_time"

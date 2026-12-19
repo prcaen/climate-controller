@@ -49,7 +49,6 @@ async def async_get_config_entry_diagnostics(
                 "presence": decision.presence,
                 "outdoor": decision.outdoor_temp,
                 "outdoor_origin": decision.outdoor_origin,
-                "boiler_demand": decision.boiler_demand,
                 "rooms": {k: asdict(v) for k, v in decision.rooms.items()},
                 "groups": {k: asdict(v) for k, v in decision.groups.items()},
                 "suppressed": decision.suppressed,

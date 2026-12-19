@@ -7,7 +7,6 @@ from datetime import timedelta
 
 from custom_components.climate_controller.engine import commands
 from custom_components.climate_controller.engine.models import (
-    BoilerPhase,
     GroupMode,
     Presence,
     Reason,
@@ -20,7 +19,7 @@ from custom_components.climate_controller.engine.models import (
 from .helpers import World, local
 
 
-def test_heat_pump_strategy_split_only_boiler_idle() -> None:
+def test_heat_pump_strategy_split_heats() -> None:
     w = World()
     w.temps["living"] = 18.0
     d = w.step()
@@ -28,7 +27,6 @@ def test_heat_pump_strategy_split_only_boiler_idle() -> None:
     assert d.rooms["living"].source == Source.SPLIT
     assert w.on("s_living")
     assert w.splits["s_living"].target_temp == 22.0  # +2 °C offset
-    assert not d.boiler_demand
 
 
 def test_balance_point_hysteresis() -> None:
@@ -117,7 +115,7 @@ def test_frost_with_open_window() -> None:
     assert w.on("s_bed")
 
 
-def test_split_without_progress_falls_back_to_boiler_and_retries() -> None:
+def test_split_without_progress_steps_aside_and_retries() -> None:
     w = World()
     w.temps["bedroom"] = 17.0
     w.step()
@@ -131,7 +129,7 @@ def test_split_without_progress_falls_back_to_boiler_and_retries() -> None:
     assert fault.params["cause"] == "no_progress" and fault.params["minutes"] == 30
     assert d.rooms["bedroom"].source == Source.BOILER
     assert d.rooms["bedroom"].reason == Reason.FAULT_FALLBACK
-    assert w.state.boiler.phase == BoilerPhase.HEATING
+    assert not w.on("s_bed")
     w.advance(minutes=1, steps=121)
     assert w.events("split_retry")
     assert w.last.rooms["bedroom"].source == Source.SPLIT
@@ -145,24 +143,6 @@ def test_split_making_progress_is_not_faulty() -> None:
         w.temps["bedroom"] += 0.01  # 0.3 °C per 30 min
         w.advance(minutes=1)
     assert not w.events("split_fault")
-
-
-def test_boiler_unavailable_below_threshold_forces_splits_only_in_demand() -> None:
-    w = World()
-    w.outdoor = 0.0
-    w.temps["bedroom"] = 17.0
-    w.temps["living"] = 20.5
-    d = w.step()
-    assert d.strategy == Strategy.BOILER
-    assert d.rooms["bedroom"].source == Source.BOILER
-    assert not w.on("s_bed")
-    w.boiler = replace(w.boiler, available=False)
-    w.advance(minutes=1, steps=6)
-    d = w.last
-    assert d.rooms["bedroom"].boiler_fault
-    assert d.rooms["bedroom"].source == Source.SPLIT
-    assert w.on("s_bed")
-    assert not w.on("s_living")  # living room not in demand: not forced
 
 
 def test_override_on_split_is_respected() -> None:
@@ -181,7 +161,7 @@ def test_override_on_split_is_respected() -> None:
     assert not w.on("s_living")
 
 
-def test_dnd_two_hours_boiler_becomes_source() -> None:
+def test_dnd_two_hours_left_to_radiators() -> None:
     w = World()
     w.temps["bedroom"] = 17.0
     w.step()
@@ -197,7 +177,7 @@ def test_dnd_two_hours_boiler_becomes_source() -> None:
     assert w.last.rooms["bedroom"].reason != Reason.DND
 
 
-def test_absence_short_no_boiler() -> None:
+def test_absence_short_below_balance_point() -> None:
     w = World()
     w.outdoor = 0.0
     w.temps["living"] = 15.0
@@ -206,14 +186,13 @@ def test_absence_short_no_boiler() -> None:
     d = w.step()
     assert d.presence == Presence.AWAY_SHORT
     assert d.rooms["living"].target == 16.0
-    assert d.rooms["living"].source == Source.NONE  # boiler forbidden, splits only in heat pump strategy
+    assert d.rooms["living"].source == Source.BOILER  # splits step aside, radiators on their own
+    assert not w.on("s_living")
     assert d.rooms["office"].source == Source.SPLIT  # split-only room kept at 16 °C
-    assert not d.boiler_demand
 
 
-def test_absence_long_boiler_preheats_before_return() -> None:
+def test_absence_long_splits_preheat_before_return() -> None:
     w = World(now=local(0, 8))
-    w.outdoor = 0.0
     w.temps["living"] = 16.0
     w.alarm = True
     d = w.step()
@@ -227,8 +206,22 @@ def test_absence_long_boiler_preheats_before_return() -> None:
     assert w.step().rooms["living"].reason == Reason.AWAY_LONG
     d = w.advance(minutes=2)
     assert d.rooms["living"].reason == Reason.PREHEAT
+    assert d.rooms["living"].source == Source.SPLIT
+    assert w.on("s_living")
+
+
+def test_absence_long_below_balance_point_no_preheat_in_radiator_room() -> None:
+    w = World(now=local(0, 8))
+    w.outdoor = 0.0
+    w.temps["living"] = 16.0
+    w.temps["office"] = 16.0
+    w.alarm = True
+    w.step()
+    commands.set_return_time(w.state, w.now + timedelta(hours=30))
+    d = w.advance()
+    assert d.rooms["living"].next_preheat is None  # left to the boiler's thermostat
     assert d.rooms["living"].source == Source.BOILER
-    assert d.boiler_demand
+    assert d.rooms["office"].next_preheat is not None  # split-only room still preheats
 
 
 def test_disarm_before_return_goes_back_to_schedule() -> None:
@@ -274,7 +267,6 @@ def test_summer_no_heating_no_cooling() -> None:
     d = w.step()
     assert d.strategy == Strategy.SUMMER
     assert not d.split_commands
-    assert not d.boiler_demand
     assert all(r.source == Source.NONE for r in d.rooms.values())
 
 
@@ -362,7 +354,7 @@ def _quiet_world(start: int = 22 * 60, end: int = 7 * 60) -> World:
     return w
 
 
-def test_quiet_hours_no_split_at_night_boiler_instead() -> None:
+def test_quiet_hours_no_split_at_night_radiators_instead() -> None:
     w = _quiet_world()
     w.now = local(0, 23)
     w.temps["bedroom"] = 14.0

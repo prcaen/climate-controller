@@ -15,7 +15,6 @@ T = {
     # global config
     "outdoor_sensor": ("Outdoor temperature sensor", "Sonde de température extérieure"),
     "weather_entity": ("Fallback weather entity", "Entité météo de secours"),
-    "boiler_entity": ("Boiler (climate entity)", "Chaudière (entité climate)"),
     "alarm_entity": ("Alarm panel", "Alarme"),
     "alarm_away_states": ("States meaning 'away'", "États considérés comme « absent »"),
     "return_time_entity": (
@@ -25,7 +24,6 @@ T = {
     "balance_point": ("Heat pump / boiler balance point", "Seuil PAC / chaudière"),
     "summer_threshold": ("Summer mode threshold", "Seuil mode été"),
     "frost_temp": ("Frost protection", "Hors gel"),
-    "boiler_reference_room": ("Room of the boiler's thermostat", "Pièce du thermostat de la chaudière"),
     # group
     "name": ("Name", "Nom"),
     "forced_mode": ("Mode", "Mode"),
@@ -38,7 +36,10 @@ T = {
     "area": ("Area", "Zone"),
     "temperature_sensor": ("Room temperature sensor", "Sonde de température de la pièce"),
     "splits": ("Splits", "Splits"),
-    "has_boiler": ("Heated by the boiler (radiators)", "Chauffée par la chaudière (radiateurs)"),
+    "has_boiler": (
+        "Also heated by radiators (boiler on its own thermostat)",
+        "Aussi chauffée par radiateurs (chaudière sur son propre thermostat)",
+    ),
     "window_sensors": ("Window sensors", "Capteurs de fenêtre"),
     "schedule": ("Schedule (default if empty)", "Planning (global si vide)"),
     "quiet_start": ("Quiet hours: start (splits never run)", "Plage silence : début (splits jamais en marche)"),
@@ -49,15 +50,7 @@ T = {
     "dnd_default_duration_min": ("Default do-not-disturb duration", "Durée « ne pas déranger » par défaut"),
     # advanced
     "balance_hysteresis": ("Balance point hysteresis", "Hystérésis du seuil"),
-    "boiler_idle_setpoint": (
-        "Boiler standby setpoint (instead of off)",
-        "Consigne de veille chaudière (au lieu de off)",
-    ),
     "min_cycle_min": ("Split minimum cycle", "Cycle minimal des splits"),
-    "boiler_min_cycle_min": (
-        "Boiler minimum time between state changes (≥ 30 min)",
-        "Délai minimal entre deux changements d'état de la chaudière (≥ 30 min)",
-    ),
     "window_open_delay_s": ("Window: delay before stopping", "Fenêtre : délai avant coupure"),
     "window_close_delay_s": ("Window: delay before resuming", "Fenêtre : délai de reprise"),
     "long_absence_h": ("Long absence from", "Absence longue à partir de"),
@@ -75,7 +68,6 @@ T = {
     "target_tolerance": ("Target tolerance", "Tolérance consigne atteinte"),
     "preheat_margin": ("Preheat safety margin (ratio)", "Marge de préchauffage (ratio)"),
     "preheat_max_split_h": ("Max preheat with a split", "Préchauffage max avec un split"),
-    "preheat_max_boiler_h": ("Max preheat with the boiler", "Préchauffage max avec la chaudière"),
     "presets": ("Presets (one 'name: temperature' per line)", "Presets (un « nom: température » par ligne)"),
     "default_schedule": ("Default schedule", "Planning par défaut"),
     "text": ("Slots", "Plages"),
@@ -90,9 +82,7 @@ def data(*keys: str, lang: int) -> dict[str, str]:
 ADV = (
     "balance_hysteresis",
     "split_setpoint_offset",
-    "boiler_idle_setpoint",
     "min_cycle_min",
-    "boiler_min_cycle_min",
     "window_open_delay_s",
     "window_close_delay_s",
     "override_duration_min",
@@ -106,9 +96,8 @@ ADV = (
     "target_tolerance",
     "preheat_margin",
     "preheat_max_split_h",
-    "preheat_max_boiler_h",
 )
-GLOBAL = ("outdoor_sensor", "weather_entity", "boiler_entity")
+GLOBAL = ("outdoor_sensor", "weather_entity")
 ABSENCE = ("alarm_entity", "alarm_away_states", "return_time_entity")
 THRESH = ("balance_point", "summer_threshold", "frost_temp")
 ROOM = (
@@ -180,7 +169,7 @@ def build(lang: int) -> dict:
             "step": {
                 "user": {
                     "title": "Climate Controller",
-                    "description": "Outdoor temperature and boiler." if en else "Température extérieure et chaudière.",
+                    "description": "Outdoor temperature." if en else "Température extérieure.",
                     "data": data(*GLOBAL, lang=lang),
                 },
                 "absence": {
@@ -222,13 +211,13 @@ def build(lang: int) -> dict:
                 "Room",
                 "Pièce",
                 ROOM,
-                "A room needs at least one split or the boiler.",
-                "Une pièce doit avoir au moins un split ou la chaudière.",
+                "A room needs at least one split or radiators.",
+                "Une pièce doit avoir au moins un split ou des radiateurs.",
                 {
                     **errors_entities,
-                    "no_source": "Choose at least one split or the boiler"
+                    "no_source": "Choose at least one split or radiators"
                     if en
-                    else "Choisissez au moins un split ou la chaudière",
+                    else "Choisissez au moins un split ou les radiateurs",
                     "split_in_other_room": "A split belongs to another room"
                     if en
                     else "Un split appartient déjà à une autre pièce",
@@ -249,7 +238,7 @@ def build(lang: int) -> dict:
                 },
                 "global": {
                     "title": "Entities and thresholds" if en else "Entités et seuils",
-                    "data": data(*GLOBAL, *ABSENCE, *THRESH, "boiler_reference_room", lang=lang),
+                    "data": data(*GLOBAL, *ABSENCE, *THRESH, lang=lang),
                 },
                 "presets": {"title": "Presets", "data": data("presets", lang=lang)},
                 "schedules": {
@@ -309,7 +298,7 @@ def build(lang: int) -> dict:
                     "name": "Active source" if en else "Source active",
                     "state": {
                         "split": "Split",
-                        "boiler": "Boiler" if en else "Chaudière",
+                        "boiler": "Boiler (own thermostat)" if en else "Chaudière (son thermostat)",
                         "none": "None" if en else "Aucune",
                     },
                 },
@@ -321,9 +310,6 @@ def build(lang: int) -> dict:
                 "next_preheat": {"name": "Next preheat" if en else "Prochain préchauffage"},
                 "heat_rate_split": {
                     "name": "Learned heat rate (split)" if en else "Vitesse de chauffe apprise (split)"
-                },
-                "heat_rate_boiler": {
-                    "name": "Learned heat rate (boiler)" if en else "Vitesse de chauffe apprise (chaudière)"
                 },
                 "group_mode": {
                     "name": "Mode",
@@ -356,7 +342,6 @@ def build(lang: int) -> dict:
             "binary_sensor": {
                 "window": {"name": "Window" if en else "Fenêtre"},
                 "split_fault": {"name": "Split fault" if en else "Défaillance split"},
-                "boiler_fault": {"name": "Boiler fault" if en else "Défaillance chaudière"},
                 "summer_mode": {"name": "Summer mode" if en else "Mode été"},
             },
             "switch": {
@@ -399,9 +384,9 @@ def build(lang: int) -> dict:
             },
             "set_dnd": {
                 "name": "Do not disturb" if en else "Ne pas déranger",
-                "description": "Stop controlling the room's splits; the boiler heats the room."
+                "description": "Stop controlling the room's splits; radiators, if any, keep heating on the boiler's thermostat."
                 if en
-                else "Ne plus piloter les splits de la pièce ; la chaudière chauffe la pièce.",
+                else "Ne plus piloter les splits de la pièce ; les radiateurs éventuels chauffent via le thermostat de la chaudière.",
                 "fields": {
                     "entity_id": {
                         "name": "Room" if en else "Pièce",
@@ -449,9 +434,7 @@ def build(lang: int) -> dict:
                     },
                     "source": {
                         "name": "Source",
-                        "description": "split or boiler (both if empty)."
-                        if en
-                        else "split ou boiler (les deux si vide).",
+                        "description": "split (all if empty)." if en else "split (tout si vide).",
                     },
                 },
             },

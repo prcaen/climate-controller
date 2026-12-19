@@ -12,8 +12,6 @@ import math
 
 from . import learning
 from .models import (
-    BoilerCommand,
-    BoilerPhase,
     Decision,
     EngineConfig,
     EngineState,
@@ -229,17 +227,6 @@ def _split_state(snap: Snapshot, split_id: str) -> SplitState:
     return snap.splits.get(split_id, SplitState(available=False))
 
 
-def _boiler_phase(cfg: EngineConfig, snap: Snapshot) -> BoilerPhase | None:
-    b = snap.boiler
-    if b is None or not b.available:
-        return None
-    if b.hvac_mode == "off" or b.target_temp is None:
-        return BoilerPhase.IDLE
-    if b.target_temp <= cfg.settings.boiler_idle_setpoint + 0.5:
-        return BoilerPhase.IDLE
-    return BoilerPhase.HEATING
-
-
 def _expired(until: datetime | None, now: datetime) -> bool:
     return until is not None and now >= until
 
@@ -281,27 +268,11 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                     {"split": cfg.splits[split_id].name if split_id in cfg.splits else split_id},
                 )
             )
-    if _expired(state.boiler.override_until, now):
-        state.boiler.override_until = None
-        events.append(LogEvent("boiler_override_end", None, {}))
     for room_id in cfg.rooms:
         room = state.room(room_id)
         if _expired(room.dnd_until, now):
             room.dnd_until = None
             events.append(LogEvent("dnd_end", room_id, {}))
-
-    # ---- boiler health ------------------------------------------------
-    boiler_cfgd = cfg.boiler_entity is not None
-    boiler_phase_obs = _boiler_phase(cfg, snap)
-    boiler_available = boiler_cfgd and snap.boiler is not None and snap.boiler.available
-    if boiler_cfgd:
-        _fault_retry(state.boiler.fault, now, events, None, "boiler")
-        _fault_unavailable(state.boiler.fault, boiler_available, now, cfg, events, None, "boiler")
-        if boiler_phase_obs is not None and state.boiler.phase != boiler_phase_obs:
-            # Real state taken as-is (start-up, boiler's own change, override):
-            # the anti-short-cycle counter is kept.
-            state.boiler.phase = boiler_phase_obs
-    boiler_override = state.boiler.override_until is not None
 
     # ---- group lock (observed) ----------------------------------------
     group_lock: dict[str, GroupMode] = {}
@@ -368,7 +339,8 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
 
         # Demand with hysteresis.
         target = intent.target
-        if target is None or source == Source.NONE:
+        if target is None or source in (Source.NONE, Source.BOILER):
+            # Radiators run on the boiler's own thermostat: no demand of ours.
             room.demand = False
         elif intent.safety:
             room.demand = True
@@ -486,54 +458,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                     rt.last_off = now
                     will_be_on[split_id] = False
 
-    # ---- boiler -------------------------------------------------------
-    boiler_command: BoilerCommand | None = None
-    boiler_demand = False
-    frost_boiler = False
-    ref_id = cfg.reference_room()
-    if boiler_cfgd:
-        for room_id in cfg.rooms:
-            if sources[room_id] == Source.BOILER and state.room(room_id).demand:
-                boiler_demand = True
-                frost_boiler = frost_boiler or intents[room_id].frost
-        ref_target = _reference_target(cfg, intents, ref_id)
-        desired_phase = BoilerPhase.HEATING if boiler_demand else BoilerPhase.IDLE
-        heat_target = max(ref_target, s.frost_temp + s.frost_margin)
-        desired_target = heat_target if boiler_demand else s.boiler_idle_setpoint
-        boiler_command = _boiler_control(
-            cfg,
-            state,
-            snap,
-            desired_phase,
-            desired_target,
-            ref_id,
-            boiler_override,
-            frost_boiler,
-            events,
-            wakeups,
-            suppressed,
-        )
-        # Boiler 'target not reached' timer, on the reference room only.
-        ref_temp = snap.room_temps.get(ref_id) if ref_id else None
-        if ref_id is not None and not state.boiler.fault.active:
-            ref_room = state.room(ref_id)
-            ref_intent = intents[ref_id]
-            heating = state.boiler.phase == BoilerPhase.HEATING
-            reached = ref_temp is not None and ref_temp >= heat_target - s.target_tolerance
-            _fault_progress(
-                state.boiler.fault,
-                running_in_demand=heating and ref_temp is not None and boiler_demand,
-                reached=reached,
-                paused=ref_intent.window or boiler_override or ref_room.sensor_safety,
-                temp=ref_temp,
-                step_min=step_min,
-                now=now,
-                cfg=cfg,
-                events=events,
-                room_id=None,
-                kind="boiler",
-            )
-
     # ---- split fault timers, learning, results --------------------------
     rooms: dict[str, RoomResult] = {}
     for room_id, room_cfg in cfg.rooms.items():
@@ -564,18 +488,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         running: Source | None = None
         if source == Source.SPLIT and any_split_on:
             running = Source.SPLIT
-        elif source == Source.BOILER and state.boiler.phase == BoilerPhase.HEATING:
-            running = Source.BOILER
-        boiler_heating = state.boiler.phase == BoilerPhase.HEATING
-        disturbed = (
-            intent.window
-            or intent.dnd
-            or overridden
-            or room.sensor_safety
-            or (running == Source.SPLIT and boiler_heating and room_cfg.has_boiler)
-            or state.paused
-            or outdoor is None
-        )
+        disturbed = intent.window or intent.dnd or overridden or room.sensor_safety or state.paused or outdoor is None
         if room.episode is not None:
             sample = learning.update_episode(room, running, now, temp, outdoor, disturbed)
             if sample is not None:
@@ -607,17 +520,13 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         reason = intent.reason
         if room_id in held_rooms and reason not in (Reason.FROST, Reason.WINDOW):
             reason = Reason.MIN_CYCLE_HOLD
-        rate_split = rate_boiler = None
+        rate_split = None
         if room_cfg.split_ids:
             rate_split = round(learning.lookup(room, Source.SPLIT, outdoor)[0], 2)
-        if room_cfg.has_boiler and boiler_cfgd:
-            rate_boiler = round(learning.lookup(room, Source.BOILER, outdoor)[0], 2)
         override_until = min(
             (state.split_overrides[sid] for sid in room_cfg.split_ids if sid in state.split_overrides),
             default=None,
         )
-        if override_until is None and room_cfg.has_boiler:
-            override_until = state.boiler.override_until
         result = RoomResult(
             room_id=room_id,
             reason=reason,
@@ -631,9 +540,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
             split_fault=room.split_fault.active,
             split_fault_retry=room.split_fault.retry_at if room.split_fault.active else None,
             split_fault_cause=room.split_fault.cause if room.split_fault.active else None,
-            boiler_fault=room_cfg.has_boiler and state.boiler.fault.active,
             heat_rate_split=rate_split,
-            heat_rate_boiler=rate_boiler,
             override_until=override_until,
             dnd_until=room.dnd_until,
             preset=intent.preset or room.manual_preset,
@@ -651,8 +558,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                 "heating": room.demand and source != Source.NONE,
                 "paused": state.paused,
             }
-            if source == Source.BOILER and ref_id and ref_id != room_id:
-                params["boiler_limited_by"] = cfg.rooms[ref_id].name
             if fallback[room_id]:
                 params["fallback"] = True
             events.append(LogEvent("room", room_id, params))
@@ -687,7 +592,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
     return Decision(
         state=state,
         split_commands=split_commands,
-        boiler_command=boiler_command,
         events=events,
         rooms=rooms,
         groups=groups,
@@ -695,7 +599,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         presence=presence,
         outdoor_temp=outdoor,
         outdoor_origin=origin,
-        boiler_demand=boiler_demand,
         next_wakeup=min(future) if future else None,
         suppressed=suppressed,
     )
@@ -741,13 +644,8 @@ def _select_source(
     """Pick the room's source; the bool tells whether it is a fallback."""
     if intent.target is None:
         return Source.NONE, False
-    has_boiler = room_cfg.has_boiler and cfg.boiler_entity is not None
-    boiler_ok = (
-        has_boiler
-        and snap.boiler is not None
-        and snap.boiler.available
-        and (not state.boiler.fault.active or not room_cfg.split_ids)
-    )
+    # Radiators are never commanded: leaving a room to them is always possible.
+    has_boiler = room_cfg.has_boiler
     usable_splits = [
         sid
         for sid in room_cfg.split_ids
@@ -760,7 +658,10 @@ def _select_source(
         return (Source.BOILER, False) if has_boiler else (Source.NONE, False)
 
     if not room_cfg.split_ids:
-        order = [Source.BOILER]
+        order = [Source.BOILER] if has_boiler else []
+    elif intent.frost:
+        # Frost protection: the splits act, whatever the strategy.
+        order = [Source.SPLIT, Source.BOILER] if has_boiler else [Source.SPLIT]
     elif strategy == Strategy.BOILER and has_boiler:
         order = [Source.BOILER, Source.SPLIT]
     else:
@@ -768,99 +669,13 @@ def _select_source(
 
     allowed = []
     for src in order:
-        if src == Source.BOILER and not intent.allow_boiler and not intent.frost:
-            continue
         if src == Source.SPLIT and not intent.allow_split and not intent.frost:
             continue
         allowed.append(src)
     if not allowed:
         return Source.NONE, False
     for index, src in enumerate(allowed):
-        healthy = boiler_ok if src == Source.BOILER else split_ok
+        healthy = True if src == Source.BOILER else split_ok
         if healthy:
             return src, index > 0
     return Source.NONE, False
-
-
-def _reference_target(cfg: EngineConfig, intents: dict[str, Intent], ref_id: str | None) -> float:
-    """Boiler setpoint: the reference room's effective target, else its schedule."""
-    s = cfg.settings
-    if ref_id is None or ref_id not in intents:
-        return s.absence_temp
-    intent = intents[ref_id]
-    if intent.target is not None and not intent.window and intent.reason != Reason.MANUAL_OFF:
-        return intent.target
-    return intent.schedule_target if intent.schedule_target is not None else s.absence_temp
-
-
-def _boiler_control(
-    cfg: EngineConfig,
-    state: EngineState,
-    snap: Snapshot,
-    desired_phase: BoilerPhase,
-    desired_target: float,
-    ref_id: str | None,
-    overridden: bool,
-    frost: bool,
-    events: list[LogEvent],
-    wakeups: list[datetime],
-    suppressed: list[str],
-) -> BoilerCommand | None:
-    """Apply the absolute anti-short-cycle rule: no state change < 30 min apart."""
-    s = cfg.settings
-    now = snap.now
-    b = snap.boiler
-    rt = state.boiler
-    if b is None or not b.available or overridden:
-        return None
-    current = rt.phase or BoilerPhase.IDLE
-    gate = timedelta(minutes=s.boiler_min_cycle_min)
-    gate_open = rt.last_change is None or now - rt.last_change >= gate
-    observed_target = b.target_temp
-    desired_target = round(desired_target, 1)
-    paused = (state.paused or snap.startup_grace) and not frost
-
-    def _send(phase: BoilerPhase, change: bool) -> BoilerCommand | None:
-        if paused:
-            suppressed.append(f"boiler -> {phase} {desired_target}")
-            return None
-        if change:
-            rt.phase = phase
-            rt.last_change = now
-        rt.deferred_logged = None
-        return BoilerCommand(desired_target, phase, frost=frost)
-
-    if desired_phase != current:
-        if not gate_open:
-            assert rt.last_change is not None
-            remaining = rt.last_change + gate - now
-            wakeups.append(rt.last_change + gate)
-            key = f"{desired_phase}"
-            if rt.deferred_logged != key:
-                rt.deferred_logged = key
-                events.append(
-                    LogEvent(
-                        "boiler_deferred",
-                        ref_id,
-                        {"to": str(desired_phase), "remaining_min": max(1, round(remaining.total_seconds() / 60))},
-                    )
-                )
-            return None
-        events.append(LogEvent("boiler_phase", ref_id, {"phase": str(desired_phase), "target": desired_target}))
-        return _send(desired_phase, change=True)
-
-    if observed_target is not None and abs(observed_target - desired_target) < 0.05 and b.hvac_mode == HEAT:
-        return None
-    if current == BoilerPhase.HEATING:
-        lowering = observed_target is not None and desired_target < observed_target
-        ref_temp = snap.room_temps.get(ref_id) if ref_id else None
-        would_stop = lowering and (ref_temp is None or ref_temp >= desired_target)
-        if would_stop:
-            if not gate_open:
-                assert rt.last_change is not None
-                wakeups.append(rt.last_change + gate)
-                return None
-            return _send(BoilerPhase.HEATING, change=True)
-        return _send(BoilerPhase.HEATING, change=False)
-    # Idle: adjust the idle setpoint / mode without changing state.
-    return _send(BoilerPhase.IDLE, change=False)

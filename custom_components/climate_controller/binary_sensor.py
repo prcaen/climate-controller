@@ -24,8 +24,6 @@ async def async_setup_entry(
         entities: list[BinarySensorEntity] = [WindowSensor(coordinator, room)]
         if room.split_ids:
             entities.append(SplitFaultSensor(coordinator, room))
-        if room.has_boiler:
-            entities.append(BoilerFaultSensor(coordinator, room))
         async_add_entities(entities, config_subentry_id=room.id)
     async_add_entities([SummerSensor(coordinator)])
 
@@ -64,28 +62,6 @@ class SplitFaultSensor(RoomEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Cause and retry time."""
         fault = self.coordinator.state.room(self.room.id).split_fault
-        return {"cause": fault.cause if fault.active else None, "retry_at": fault.retry_at if fault.active else None}
-
-
-class BoilerFaultSensor(RoomEntity, BinarySensorEntity):
-    """Boiler fault (shared), seen from the room."""
-
-    _attr_device_class = BinarySensorDeviceClass.PROBLEM
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    def __init__(self, coordinator: ClimateControllerCoordinator, room: Any) -> None:
-        """Init."""
-        super().__init__(coordinator, room, "boiler_fault")
-
-    @property
-    def is_on(self) -> bool | None:
-        """Faulty."""
-        return self.coordinator.state.boiler.fault.active
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Cause and retry time."""
-        fault = self.coordinator.state.boiler.fault
         return {"cause": fault.cause if fault.active else None, "retry_at": fault.retry_at if fault.active else None}
 
 
