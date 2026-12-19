@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 
 from . import learning
 from .models import (
@@ -40,6 +40,29 @@ class Intent:
     next_preheat: datetime | None = None
     preheat_goal: datetime | None = None
     schedule_target: float | None = None
+    quiet: bool = False
+
+
+def expected_outdoor(snap: Snapshot, goal: datetime, fallback: float | None) -> float | None:
+    """Mean forecast temperature over the 6 h before ``goal`` (preheat window),
+    the current outdoor temperature when there is no forecast for it."""
+    start = max(snap.now, goal - timedelta(hours=6))
+    values = [t for when, t in snap.outdoor_forecast if start - timedelta(minutes=30) <= when <= goal]
+    if not values:
+        return fallback
+    return sum(values) / len(values)
+
+
+def in_quiet_hours(room_cfg: RoomConfig, now: datetime, tz: tzinfo) -> bool:
+    """True inside the room's quiet window (splits never run), across midnight too."""
+    start, end = room_cfg.quiet_start_min, room_cfg.quiet_end_min
+    if start is None or end is None or start == end:
+        return False
+    local = now.astimezone(tz)
+    minute = local.hour * 60 + local.minute
+    if start < end:
+        return start <= minute < end
+    return minute >= start or minute < end
 
 
 def update_sensor_safety(room: RoomState, temp: float | None, now: datetime, cfg: EngineConfig) -> None:
@@ -224,7 +247,9 @@ def _absence_or_schedule(
                 else:
                     source = Source.BOILER if not split_only else Source.SPLIT
                 if source is not None:
-                    duration = learning.preheat_duration(room, source, outdoor, temp, goal_target, s)
+                    duration = learning.preheat_duration(
+                        room, source, expected_outdoor(snap, ret, outdoor), temp, goal_target, s
+                    )
                     start = ret - duration
                     intent.next_preheat = start
                     if now >= start:
@@ -266,7 +291,9 @@ def _absence_or_schedule(
             if occ_target < schedule_target:
                 break
             continue
-        duration = learning.preheat_duration(room, source, outdoor, temp, occ_target, s)
+        duration = learning.preheat_duration(
+            room, source, expected_outdoor(snap, occ.start, outdoor), temp, occ_target, s
+        )
         start = occ.start - duration
         intent.next_preheat = start if occ_target > reference else None
         if now >= start and occ_target > reference:

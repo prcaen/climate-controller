@@ -81,7 +81,8 @@
             "group": "Compressor group",
             "switch_entity": "On/off switch",
             "climate_entity": "Climate entity (mode and setpoint)",
-            "fan_entity": "Fan entity (fan preset)"
+            "fan_entity": "Fan entity (fan preset)",
+            "temp_step": "Setpoint step accepted by the unit (default: its own)"
           }
         },
         "reconfigure": {
@@ -92,7 +93,8 @@
             "group": "Compressor group",
             "switch_entity": "On/off switch",
             "climate_entity": "Climate entity (mode and setpoint)",
-            "fan_entity": "Fan entity (fan preset)"
+            "fan_entity": "Fan entity (fan preset)",
+            "temp_step": "Setpoint step accepted by the unit (default: its own)"
           }
         }
       },
@@ -124,6 +126,8 @@
             "has_boiler": "Heated by the boiler (radiators)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
+            "quiet_start": "Quiet hours: start (splits never run)",
+            "quiet_end": "Quiet hours: end",
             "absence_temp": "Absence target (overrides the global one)",
             "split_setpoint_offset": "Split setpoint offset",
             "override_duration_min": "Override duration",
@@ -141,6 +145,8 @@
             "has_boiler": "Heated by the boiler (radiators)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
+            "quiet_start": "Quiet hours: start (splits never run)",
+            "quiet_end": "Quiet hours: end",
             "absence_temp": "Absence target (overrides the global one)",
             "split_setpoint_offset": "Split setpoint offset",
             "override_duration_min": "Override duration",
@@ -152,7 +158,8 @@
         "wrong_domain": "Wrong entity type",
         "entity_not_found": "Entity not found",
         "no_source": "Choose at least one split or the boiler",
-        "split_in_other_room": "A split belongs to another room"
+        "split_in_other_room": "A split belongs to another room",
+        "quiet_incomplete": "Set both the start and the end"
       },
       "abort": {
         "reconfigure_successful": "Saved"
@@ -221,7 +228,9 @@
           "dnd_default_duration_min": "Default do-not-disturb duration",
           "long_absence_h": "Long absence from",
           "absence_temp": "Absence target (overrides the global one)",
-          "fault_timeout_min": "Fault delay (target not reached)",
+          "fault_check_min": "Fault check period",
+          "fault_min_rise": "Minimum rise per check period",
+          "share_margin": "Compressor sharing: start when this close to the target (0 = off)",
           "fault_retry_min": "Retry delay after a fault",
           "target_tolerance": "Target tolerance",
           "preheat_margin": "Preheat safety margin (ratio)",
@@ -288,7 +297,8 @@
           "summer": "Summer",
           "fault_fallback": "Fault fallback",
           "sensor_unavailable": "Sensor unavailable",
-          "min_cycle_hold": "Minimum cycle"
+          "min_cycle_hold": "Minimum cycle",
+          "quiet_hours": "Quiet hours"
         }
       },
       "target": {

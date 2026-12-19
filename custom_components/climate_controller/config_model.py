@@ -18,11 +18,14 @@ from .const import (
     CONF_GROUP,
     CONF_HAS_BOILER,
     CONF_OVERRIDE_MIN,
+    CONF_QUIET_END,
+    CONF_QUIET_START,
     CONF_SCHEDULE,
     CONF_SPLIT_OFFSET,
     CONF_SPLITS,
     CONF_SWITCH,
     CONF_TEMP_SENSOR,
+    CONF_TEMP_STEP,
     CONF_WINDOWS,
     DEFAULT_PRESETS,
     DEFAULT_SCHEDULE_ID,
@@ -130,6 +133,7 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
                 switch_entity=sub.data[CONF_SWITCH],
                 climate_entity=sub.data[CONF_CLIMATE],
                 fan_entity=sub.data.get(CONF_FAN),
+                temp_step=_opt_float(sub.data.get(CONF_TEMP_STEP)),
             )
     # Splits pointing to a deleted group get their own implicit group.
     for split in list(splits.values()):
@@ -152,6 +156,8 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
             override_duration_min=_opt_int(d.get(CONF_OVERRIDE_MIN)),
             dnd_default_min=_opt_int(d.get(CONF_DND_MIN)),
             split_offset=_opt_float(d.get(CONF_SPLIT_OFFSET)),
+            quiet_start_min=_minutes(d.get(CONF_QUIET_START)),
+            quiet_end_min=_minutes(d.get(CONF_QUIET_END)),
         )
     return EngineConfig(
         settings=build_settings(data, entry.options.get(OPT_ADVANCED, {})),
@@ -168,6 +174,17 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
 
 def _opt_float(value: Any) -> float | None:
     return None if value in (None, "") else float(value)
+
+
+def _minutes(value: Any) -> int | None:
+    """'HH:MM[:SS]' -> minutes after midnight."""
+    if not value:
+        return None
+    try:
+        parts = str(value).split(":")
+        return int(parts[0]) * 60 + int(parts[1])
+    except (ValueError, IndexError):
+        return None
 
 
 def _opt_int(value: Any) -> int | None:

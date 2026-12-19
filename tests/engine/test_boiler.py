@@ -141,7 +141,7 @@ def test_boiler_inefficient_fault_forces_splits() -> None:
     w = _boiler_world()
     w.temps["living"] = 18.0
     w.step()
-    w.advance(minutes=1, steps=61)
+    w.advance(minutes=1, steps=32)
     assert w.state.boiler.fault.active
     d = w.advance(minutes=1)
     assert d.rooms["living"].source == Source.SPLIT

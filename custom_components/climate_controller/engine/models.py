@@ -54,6 +54,7 @@ class Reason(StrEnum):
     FAULT_FALLBACK = "fault_fallback"
     SENSOR_UNAVAILABLE = "sensor_unavailable"
     MIN_CYCLE_HOLD = "min_cycle_hold"
+    QUIET_HOURS = "quiet_hours"
 
 
 class GroupMode(StrEnum):
@@ -103,7 +104,9 @@ class Settings:
     dnd_default_duration_min: int = 90
     long_absence_h: float = 8.0
     absence_temp: float = 16.0
-    fault_timeout_min: int = 60
+    fault_check_min: int = 30
+    fault_min_rise: float = 0.2
+    share_margin: float = 0.1
     fault_retry_min: int = 120
     target_tolerance: float = 0.3
     unavailable_delay_min: int = 5
@@ -128,6 +131,7 @@ class SplitConfig:
     switch_entity: str
     climate_entity: str
     fan_entity: str | None = None
+    temp_step: float | None = None
 
 
 @dataclass(frozen=True)
@@ -154,6 +158,8 @@ class RoomConfig:
     override_duration_min: int | None = None
     dnd_default_min: int | None = None
     split_offset: float | None = None
+    quiet_start_min: int | None = None
+    quiet_end_min: int | None = None
 
 
 @dataclass(frozen=True)
@@ -251,6 +257,9 @@ class SplitState:
     hvac_mode: str | None = None
     target_temp: float | None = None
     fan_preset: str | None = None
+    temp_step: float | None = None
+    min_temp: float | None = None
+    max_temp: float | None = None
 
 
 @dataclass(frozen=True)
@@ -277,6 +286,8 @@ class Snapshot:
     splits: dict[str, SplitState] = field(default_factory=dict)
     boiler: BoilerState | None = None
     startup_grace: bool = False
+    # Hourly outdoor forecast (time, °C), from the weather entity.
+    outdoor_forecast: tuple[tuple[datetime, float], ...] = ()
 
 
 # --------------------------------------------------------------------------
@@ -304,6 +315,7 @@ class FaultState:
     retry_at: datetime | None = None
     retrying: bool = False
     timer_min: float = 0.0
+    baseline_temp: float | None = None
     unavailable_since: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -315,6 +327,7 @@ class FaultState:
             "retry_at": _iso(self.retry_at),
             "retrying": self.retrying,
             "timer_min": self.timer_min,
+            "baseline_temp": self.baseline_temp,
             "unavailable_since": _iso(self.unavailable_since),
         }
 
@@ -329,6 +342,7 @@ class FaultState:
             retry_at=_dt(data.get("retry_at")),
             retrying=bool(data.get("retrying", False)),
             timer_min=float(data.get("timer_min", 0.0)),
+            baseline_temp=data.get("baseline_temp"),
             unavailable_since=_dt(data.get("unavailable_since")),
         )
 

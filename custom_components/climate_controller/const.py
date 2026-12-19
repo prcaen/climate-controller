@@ -23,6 +23,7 @@ PLATFORMS: Final = [
 STORAGE_VERSION: Final = 1
 SAVE_DELAY_S: Final = 30
 TICK_S: Final = 60
+FORECAST_REFRESH_MIN: Final = 30
 DEBOUNCE_S: Final = 2
 STARTUP_GRACE_MIN: Final = 2
 DECISION_BUFFER: Final = 200
@@ -55,6 +56,7 @@ CONF_GROUP: Final = "group"
 CONF_SWITCH: Final = "switch_entity"
 CONF_CLIMATE: Final = "climate_entity"
 CONF_FAN: Final = "fan_entity"
+CONF_TEMP_STEP: Final = "temp_step"
 
 # Room subentry
 CONF_AREA: Final = "area"
@@ -67,6 +69,8 @@ CONF_ABSENCE_TEMP: Final = "absence_temp"
 CONF_OVERRIDE_MIN: Final = "override_duration_min"
 CONF_DND_MIN: Final = "dnd_default_duration_min"
 CONF_SPLIT_OFFSET: Final = "split_setpoint_offset"
+CONF_QUIET_START: Final = "quiet_start"
+CONF_QUIET_END: Final = "quiet_end"
 
 DEFAULT_ALARM_STATES: Final = ["armed_away"]
 DEFAULT_SCHEDULE_ID: Final = "default"
@@ -87,7 +91,9 @@ ADVANCED_KEYS: Final = (
     "dnd_default_duration_min",
     "long_absence_h",
     "absence_temp",
-    "fault_timeout_min",
+    "fault_check_min",
+    "fault_min_rise",
+    "share_margin",
     "fault_retry_min",
     "target_tolerance",
     "preheat_margin",

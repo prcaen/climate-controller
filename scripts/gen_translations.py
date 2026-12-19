@@ -41,6 +41,8 @@ T = {
     "has_boiler": ("Heated by the boiler (radiators)", "Chauffée par la chaudière (radiateurs)"),
     "window_sensors": ("Window sensors", "Capteurs de fenêtre"),
     "schedule": ("Schedule (default if empty)", "Planning (global si vide)"),
+    "quiet_start": ("Quiet hours: start (splits never run)", "Plage silence : début (splits jamais en marche)"),
+    "quiet_end": ("Quiet hours: end", "Plage silence : fin"),
     "absence_temp": ("Absence target (overrides the global one)", "Consigne d'absence (surcharge)"),
     "split_setpoint_offset": ("Split setpoint offset", "Offset de consigne des splits"),
     "override_duration_min": ("Override duration", "Durée d'un override"),
@@ -59,7 +61,16 @@ T = {
     "window_open_delay_s": ("Window: delay before stopping", "Fenêtre : délai avant coupure"),
     "window_close_delay_s": ("Window: delay before resuming", "Fenêtre : délai de reprise"),
     "long_absence_h": ("Long absence from", "Absence longue à partir de"),
-    "fault_timeout_min": ("Fault delay (target not reached)", "Délai de défaillance (consigne non atteinte)"),
+    "fault_check_min": ("Fault check period", "Période de contrôle de défaillance"),
+    "fault_min_rise": ("Minimum rise per check period", "Hausse minimale par période de contrôle"),
+    "share_margin": (
+        "Compressor sharing: start when this close to the target (0 = off)",
+        "Compresseur partagé : démarrer à cet écart de la consigne (0 = désactivé)",
+    ),
+    "temp_step": (
+        "Setpoint step accepted by the unit (default: its own)",
+        "Pas de consigne accepté par l'unité (défaut : le sien)",
+    ),
     "fault_retry_min": ("Retry delay after a fault", "Délai de réessai après défaillance"),
     "target_tolerance": ("Target tolerance", "Tolérance consigne atteinte"),
     "preheat_margin": ("Preheat safety margin (ratio)", "Marge de préchauffage (ratio)"),
@@ -88,7 +99,9 @@ ADV = (
     "dnd_default_duration_min",
     "long_absence_h",
     "absence_temp",
-    "fault_timeout_min",
+    "fault_check_min",
+    "fault_min_rise",
+    "share_margin",
     "fault_retry_min",
     "target_tolerance",
     "preheat_margin",
@@ -106,12 +119,14 @@ ROOM = (
     "has_boiler",
     "window_sensors",
     "schedule",
+    "quiet_start",
+    "quiet_end",
     "absence_temp",
     "split_setpoint_offset",
     "override_duration_min",
     "dnd_default_duration_min",
 )
-SPLIT = ("name", "group", "switch_entity", "climate_entity", "fan_entity")
+SPLIT = ("name", "group", "switch_entity", "climate_entity", "fan_entity", "temp_step")
 GROUP = ("name", "forced_mode")
 
 REASONS = {
@@ -129,6 +144,7 @@ REASONS = {
     "fault_fallback": ("Fault fallback", "Bascule sur défaillance"),
     "sensor_unavailable": ("Sensor unavailable", "Sonde indisponible"),
     "min_cycle_hold": ("Minimum cycle", "Cycle minimal"),
+    "quiet_hours": ("Quiet hours", "Plage silence"),
 }
 
 
@@ -216,6 +232,7 @@ def build(lang: int) -> dict:
                     "split_in_other_room": "A split belongs to another room"
                     if en
                     else "Un split appartient déjà à une autre pièce",
+                    "quiet_incomplete": "Set both the start and the end" if en else "Indiquez le début et la fin",
                 },
             ),
         },

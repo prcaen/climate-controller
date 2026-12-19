@@ -85,6 +85,7 @@ class World:
         self.splits = {sid: SplitState(True, False, "heat", 20.0, "auto") for sid in self.cfg.splits}
         self.boiler: BoilerState | None = BoilerState(True, "heat", 12.0)
         self.startup_grace = False
+        self.forecast: tuple = ()
         self.last: Decision | None = None
         self.history: list[Decision] = []
 
@@ -101,6 +102,7 @@ class World:
             splits=dict(self.splits),
             boiler=self.boiler,
             startup_grace=self.startup_grace,
+            outdoor_forecast=self.forecast,
         )
 
     def step(self, apply: bool = True) -> Decision:

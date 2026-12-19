@@ -262,3 +262,71 @@ async def test_diagnostics_and_logbook(
     assert diag["history"]
     text = describe("boiler_deferred", {"to": "idle", "remaining_min": 18}, "fr")
     assert text == "chaudière : passage en veille différé de 18 min, protection anti-court-cycle"
+
+
+async def test_switch_confirmed_before_mode_and_setpoint(
+    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory
+) -> None:
+    await _setup(hass, devices)
+    await _past_grace(hass, freezer)
+    order = [c[1] for c in devices.calls if c[2]["entity_id"] in ("switch.living_split", "climate.living_split")]
+    assert order[0] == "turn_on"
+    assert "set_temperature" in order[1:]
+
+
+async def test_switch_not_confirmed_sends_nothing_else(hass: HomeAssistant) -> None:
+    from custom_components.climate_controller.actuator import Actuator
+    from custom_components.climate_controller.engine.models import SplitCommand
+
+    await hass.config.async_set_time_zone("Europe/Paris")
+    hass.states.async_set("switch.s", "off")
+    hass.states.async_set("climate.s", "heat", {"temperature": 20.0})
+    calls: list[str] = []
+
+    async def _record(call: ServiceCall) -> None:
+        calls.append(f"{call.domain}.{call.service}")
+
+    for domain, service in (("switch", "turn_on"), ("climate", "set_temperature"), ("climate", "set_hvac_mode")):
+        hass.services.async_register(domain, service, _record)
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, subentries_data=_subentries())
+    from custom_components.climate_controller.config_model import build_engine_config
+    from custom_components.climate_controller.engine.models import SplitConfig
+
+    cfg = build_engine_config(entry)
+    cfg.splits["x"] = SplitConfig("x", "X", "g1", "switch.s", "climate.s")
+    actuator = Actuator(hass)
+    import custom_components.climate_controller.actuator as act
+
+    act.SWITCH_CONFIRM_TIMEOUT_S = 0.05
+    try:
+        await actuator.async_split(cfg, SplitCommand("x", True, "heat", 22.0))
+    finally:
+        act.SWITCH_CONFIRM_TIMEOUT_S = 30
+    assert calls == ["switch.turn_on"]
+
+
+async def test_slow_call_is_abandoned_and_logged(hass: HomeAssistant) -> None:
+    import asyncio
+
+    import custom_components.climate_controller.actuator as act
+    from custom_components.climate_controller.actuator import Actuator
+    from custom_components.climate_controller.config_model import build_engine_config
+    from custom_components.climate_controller.engine.models import SplitCommand
+
+    hass.states.async_set("switch.living_split", "on")
+    hass.states.async_set("climate.living_split", "heat", {"temperature": 20.0})
+
+    async def _hang(call: ServiceCall) -> None:
+        await asyncio.sleep(3600)
+
+    hass.services.async_register("climate", "set_temperature", _hang)
+    cfg = build_engine_config(MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, subentries_data=_subentries()))
+    actuator = Actuator(hass)
+    errors: list[tuple[str, str, str]] = []
+    actuator.on_error = lambda *args: errors.append(args)
+    act.CALL_TIMEOUT_S = 0.05
+    try:
+        await actuator.async_split(cfg, SplitCommand("sp1", True, "heat", 22.0))
+    finally:
+        act.CALL_TIMEOUT_S = 15
+    assert errors == [("call_timeout", "climate.living_split", "climate.set_temperature")]

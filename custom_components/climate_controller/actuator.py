@@ -1,27 +1,32 @@
 """Idempotent service calls, sent with the integration's own Context.
 
 Each command only calls the services whose state differs from the target,
-following the split sequence: climate (mode, then setpoint), fan preset,
-then switch on. Stopping a split = switch off only; the climate entity is
+following the split sequence: switch on, wait until it confirms 'on', then
+climate (mode, then setpoint) and fan preset. Stopping a split = switch off only; the climate entity is
 never used to turn a split off, and the boiler never receives ``off``.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections import deque
+from collections.abc import Callable
 import logging
 import time
 from typing import Any
 
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE, STATE_ON
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_track_state_change_event
 
 from .engine.models import BoilerCommand, EngineConfig, SplitCommand
 
 _LOGGER = logging.getLogger(__name__)
 EXPECTATION_TTL_S = 600
 TEMP_EPSILON = 0.05
+SWITCH_CONFIRM_TIMEOUT_S = 30
+CALL_TIMEOUT_S = 15
 
 
 class Actuator:
@@ -33,6 +38,8 @@ class Actuator:
         self._contexts: deque[str] = deque(maxlen=200)
         # entity_id -> {"state": ..., "hvac_mode": ..., "temperature": ..., "preset_mode": ..., "at": ts}
         self.expected: dict[str, dict[str, Any]] = {}
+        # Called with (code, entity_id, service) when a call fails or times out.
+        self.on_error: Callable[[str, str, str], None] | None = None
 
     def is_own_context(self, context: Context | None) -> bool:
         """True if a state change comes from one of our calls."""
@@ -62,12 +69,24 @@ class Actuator:
         exp["at"] = time.monotonic()
 
     async def _call(self, domain: str, service: str, data: dict[str, Any], context: Context) -> bool:
+        """One service call, given up after CALL_TIMEOUT_S so other rooms keep being regulated."""
+        entity_id = data.get(ATTR_ENTITY_ID)
         try:
-            await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
+            async with asyncio.timeout(CALL_TIMEOUT_S):
+                await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
+        except TimeoutError:
+            _LOGGER.warning("%s.%s %s gave no answer within %s s", domain, service, entity_id, CALL_TIMEOUT_S)
+            self._report("call_timeout", entity_id, f"{domain}.{service}")
+            return False
         except (HomeAssistantError, ValueError) as err:
-            _LOGGER.warning("%s.%s %s failed: %s", domain, service, data.get(ATTR_ENTITY_ID), err)
+            _LOGGER.warning("%s.%s %s failed: %s", domain, service, entity_id, err)
+            self._report("call_failed", entity_id, f"{domain}.{service}")
             return False
         return True
+
+    def _report(self, code: str, entity_id: Any, service: str) -> None:
+        if self.on_error is not None:
+            self.on_error(code, str(entity_id), service)
 
     def _context(self) -> Context:
         context = Context()
@@ -83,6 +102,21 @@ class Actuator:
             self._expect(split.switch_entity, state="off")
             await self._call(switch_domain, "turn_off", {ATTR_ENTITY_ID: split.switch_entity}, context)
             return
+        # 1. Switch on first, and wait until it reports 'on' before touching the
+        #    climate entity: many units ignore mode/setpoint while powered off.
+        switch = self.hass.states.get(split.switch_entity)
+        if switch is None or switch.state != STATE_ON:
+            self._expect(split.switch_entity, state="on")
+            if not await self._call(switch_domain, "turn_on", {ATTR_ENTITY_ID: split.switch_entity}, context):
+                return
+            if not await self._wait_for_state(split.switch_entity, STATE_ON, SWITCH_CONFIRM_TIMEOUT_S):
+                _LOGGER.warning(
+                    "%s did not confirm 'on' within %s s: mode and setpoint not sent, retried at the next evaluation",
+                    split.switch_entity,
+                    SWITCH_CONFIRM_TIMEOUT_S,
+                )
+                return
+        # 2. Mode, then setpoint.
         climate = self.hass.states.get(split.climate_entity)
         if climate is not None and cmd.hvac_mode and climate.state != cmd.hvac_mode:
             self._expect(split.climate_entity, hvac_mode=cmd.hvac_mode)
@@ -99,6 +133,7 @@ class Actuator:
                 {ATTR_ENTITY_ID: split.climate_entity, ATTR_TEMPERATURE: cmd.target_temp},
                 context,
             )
+        # 3. Global fan preset.
         if split.fan_entity and cmd.fan_preset:
             fan = self.hass.states.get(split.fan_entity)
             modes = fan.attributes.get("preset_modes") or [] if fan else []
@@ -107,10 +142,32 @@ class Actuator:
                 await self._call(
                     "fan", "set_preset_mode", {ATTR_ENTITY_ID: split.fan_entity, "preset_mode": cmd.fan_preset}, context
                 )
-        switch = self.hass.states.get(split.switch_entity)
-        if switch is None or switch.state != STATE_ON:
-            self._expect(split.switch_entity, state="on")
-            await self._call(switch_domain, "turn_on", {ATTR_ENTITY_ID: split.switch_entity}, context)
+
+    async def _wait_for_state(self, entity_id: str, target: str, timeout_s: float) -> bool:
+        """Wait until ``entity_id`` reports ``target`` (True) or the timeout expires (False)."""
+        state = self.hass.states.get(entity_id)
+        if state is not None and state.state == target:
+            return True
+        reached = asyncio.Event()
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            new = event.data["new_state"]
+            if new is not None and new.state == target:
+                reached.set()
+
+        unsub = async_track_state_change_event(self.hass, [entity_id], _changed)
+        try:
+            state = self.hass.states.get(entity_id)
+            if state is not None and state.state == target:
+                return True
+            async with asyncio.timeout(timeout_s):
+                await reached.wait()
+        except TimeoutError:
+            return False
+        finally:
+            unsub()
+        return True
 
     async def async_boiler(self, cfg: EngineConfig, cmd: BoilerCommand) -> None:
         """Mode heat and setpoint (never off)."""

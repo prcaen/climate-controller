@@ -1,0 +1,142 @@
+# Climate Controller: example dashboard (standard cards only).
+#
+# How to use it:
+#   1. Settings > Dashboards > Add dashboard > "New dashboard from scratch".
+#   2. Open it, ⋮ > Edit dashboard > ⋮ > Raw configuration editor, paste this file, save.
+#   3. Entity ids below assume Home Assistant in French and rooms named
+#      "Salon" and "Chambre" (ids follow the room and entity names, in HA's
+#      language). Replace "salon" / "chambre" with your room names, and the
+#      switch.split_* / climate.split_* ids with your own split entities.
+#      Duplicate a room section for each extra room.
+#   Tip: Settings > Devices & services > Climate Controller > device > entities
+#   shows the exact ids.
+
+title: Chauffage
+views:
+  - title: Chauffage
+    path: chauffage
+    type: sections
+    max_columns: 4
+    sections:
+      # ------------------------------------------------------------------
+      # Global
+      # ------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Climate Controller
+            icon: mdi:home-thermometer
+          - type: tile
+            entity: sensor.climate_controller_temperature_exterieure
+          - type: tile
+            entity: sensor.climate_controller_strategie_de_chauffe
+          - type: tile
+            entity: sensor.climate_controller_presence
+          - type: tile
+            entity: datetime.climate_controller_heure_de_retour
+          - type: tile
+            entity: switch.climate_controller_pause
+            features:
+              - type: toggle
+          - type: tile
+            entity: select.climate_controller_preset_ventilateur
+            features:
+              - type: select-options
+          - type: logbook
+            target:
+              entity_id:
+                - climate.salon
+                - climate.chambre
+            hours_to_show: 24
+
+      # ------------------------------------------------------------------
+      # Room: Salon (duplicate this section for each room)
+      # ------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Salon
+            icon: mdi:sofa
+          - type: thermostat
+            entity: climate.salon
+            features:
+              - type: climate-hvac-modes
+                hvac_modes: [auto, heat, "off"]
+              - type: climate-preset-modes
+                style: dropdown
+          - type: tile
+            entity: sensor.salon_source_active
+          - type: tile
+            entity: sensor.salon_consigne_effective
+          - type: tile
+            entity: sensor.salon_decision
+          - type: tile
+            entity: sensor.salon_prochain_prechauffage
+          - type: tile
+            entity: switch.split_salon
+            name: Split
+          - type: tile
+            entity: climate.split_salon
+            name: Split (mode et consigne)
+          - type: tile
+            entity: binary_sensor.salon_fenetre
+          - type: tile
+            entity: switch.salon_ne_pas_deranger
+            features:
+              - type: toggle
+          - type: tile
+            entity: button.salon_annuler_l_override
+
+      # ------------------------------------------------------------------
+      # Room: Chambre
+      # ------------------------------------------------------------------
+      - type: grid
+        cards:
+          - type: heading
+            heading: Chambre
+            icon: mdi:bed
+          - type: thermostat
+            entity: climate.chambre
+            features:
+              - type: climate-hvac-modes
+                hvac_modes: [auto, heat, "off"]
+              - type: climate-preset-modes
+                style: dropdown
+          - type: tile
+            entity: sensor.chambre_source_active
+          - type: tile
+            entity: sensor.chambre_consigne_effective
+          - type: tile
+            entity: sensor.chambre_decision
+          - type: tile
+            entity: sensor.chambre_prochain_prechauffage
+          - type: tile
+            entity: switch.split_chambre
+            name: Split
+          - type: tile
+            entity: climate.split_chambre
+            name: Split (mode et consigne)
+          - type: tile
+            entity: binary_sensor.chambre_fenetre
+          - type: tile
+            entity: switch.chambre_ne_pas_deranger
+            features:
+              - type: toggle
+          - type: tile
+            entity: button.chambre_annuler_l_override
+
+      # ------------------------------------------------------------------
+      # History: room temperatures and targets
+      # ------------------------------------------------------------------
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Historique
+            icon: mdi:chart-line
+          - type: history-graph
+            hours_to_show: 24
+            entities:
+              - entity: climate.salon
+              - entity: climate.chambre
+              - entity: sensor.climate_controller_temperature_exterieure

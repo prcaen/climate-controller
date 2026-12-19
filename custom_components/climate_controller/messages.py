@@ -23,6 +23,7 @@ REASONS = {
         "fault_fallback": "fallback after a fault",
         "sensor_unavailable": "room sensor unavailable (safety)",
         "min_cycle_hold": "minimum cycle",
+        "quiet_hours": "quiet hours (splits off)",
     },
     "fr": {
         "schedule": "planning",
@@ -39,6 +40,7 @@ REASONS = {
         "fault_fallback": "bascule après défaillance",
         "sensor_unavailable": "sonde indisponible (sécurité)",
         "min_cycle_hold": "cycle minimal",
+        "quiet_hours": "plage silence (splits arrêtés)",
     },
 }
 SOURCES = {
@@ -46,8 +48,8 @@ SOURCES = {
     "fr": {"split": "split", "boiler": "chaudière", "none": "aucune source"},
 }
 CAUSES = {
-    "en": {"unavailable": "unavailable", "target_not_reached": "target not reached after the fault delay"},
-    "fr": {"unavailable": "indisponible", "target_not_reached": "consigne non atteinte dans le délai"},
+    "en": {"unavailable": "unavailable", "no_progress": "room temperature not rising"},
+    "fr": {"unavailable": "indisponible", "no_progress": "la température de la pièce ne monte pas"},
 }
 
 TEMPLATES: dict[str, dict[str, str]] = {
@@ -82,6 +84,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "learned": "learned heat rate {rate} °C/h (dead time {dead_time} min)",
         "learning_reset": "learning reset",
         "pause": "paused: no more commands (frost protection excepted)",
+        "compressor_share": "starts now with the compressor already running (target {target} °C)",
+        "call_timeout": "{entity}: no answer to {service} within 15 s, skipped",
+        "call_failed": "{entity}: {service} failed",
         "resume": "resumed",
     },
     "fr": {
@@ -115,6 +120,9 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "learned": "vitesse de chauffe apprise {rate} °C/h (temps mort {dead_time} min)",
         "learning_reset": "apprentissage réinitialisé",
         "pause": "en pause : plus aucune commande (hors gel excepté)",
+        "compressor_share": "démarre maintenant avec le compresseur déjà en marche (consigne {target} °C)",
+        "call_timeout": "{entity} : pas de réponse à {service} en 15 s, abandonné",
+        "call_failed": "{entity} : échec de {service}",
         "resume": "reprise du pilotage",
     },
 }
