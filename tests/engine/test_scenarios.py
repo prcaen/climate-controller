@@ -117,23 +117,34 @@ def test_frost_with_open_window() -> None:
     assert w.on("s_bed")
 
 
-def test_split_not_reaching_target_falls_back_to_boiler_and_retries() -> None:
+def test_split_without_progress_falls_back_to_boiler_and_retries() -> None:
     w = World()
     w.temps["bedroom"] = 17.0
     w.step()
     assert w.on("s_bed")
-    w.advance(minutes=1, steps=61)
+    w.advance(minutes=1, steps=29)
+    assert not w.last.rooms["bedroom"].split_fault
+    w.advance(minutes=1, steps=3)
     d = w.last
     assert d.rooms["bedroom"].split_fault
+    fault = w.events("split_fault")[0]
+    assert fault.params["cause"] == "no_progress" and fault.params["minutes"] == 30
     assert d.rooms["bedroom"].source == Source.BOILER
     assert d.rooms["bedroom"].reason == Reason.FAULT_FALLBACK
-    assert d.rooms["bedroom"].split_fault_retry == w.now + timedelta(minutes=119)
-    assert w.events("split_fault")
-    # Boiler starts (no previous change recorded).
     assert w.state.boiler.phase == BoilerPhase.HEATING
     w.advance(minutes=1, steps=121)
     assert w.events("split_retry")
     assert w.last.rooms["bedroom"].source == Source.SPLIT
+
+
+def test_split_making_progress_is_not_faulty() -> None:
+    w = World()
+    w.temps["bedroom"] = 17.0
+    w.step()
+    for _ in range(90):
+        w.temps["bedroom"] += 0.01  # 0.3 °C per 30 min
+        w.advance(minutes=1)
+    assert not w.events("split_fault")
 
 
 def test_boiler_unavailable_below_threshold_forces_splits_only_in_demand() -> None:
@@ -400,3 +411,76 @@ def test_quiet_hours_manual_start_is_respected() -> None:
     w.splits["s_bed"] = SplitState(True, True, "heat", 22.0, "auto")
     w.step()
     assert w.on("s_bed")
+
+
+def test_setpoint_rounded_up_to_step_and_clamped() -> None:
+    from custom_components.climate_controller.engine.engine import split_setpoint
+
+    st = SplitState(True, True, "heat", 22.0, "auto", temp_step=1.0, min_temp=16.0, max_temp=30.0)
+    assert split_setpoint(22.5, st) == 23.0
+    assert split_setpoint(22.0, st) == 22.0
+    assert split_setpoint(31.0, st) == 30.0
+    assert split_setpoint(22.2, SplitState()) == 22.5  # default step 0.5
+    assert split_setpoint(22.2, SplitState(), step_override=1.0) == 23.0
+
+
+def test_integer_step_split_gets_no_repeated_command() -> None:
+    w = World()
+    w.splits["s_office"] = replace(w.splits["s_office"], temp_step=1.0)
+    commands.set_room_target(w.cfg, w.state, "office", 20.5, w.now, w.snapshot().tz)
+    w.temps["office"] = 19.0
+    w.step()
+    assert w.splits["s_office"].target_temp == 23.0
+    d = w.advance()
+    assert not [c for c in d.split_commands if c.split_id == "s_office"]
+
+
+def test_compressor_sharing_starts_close_room_now() -> None:
+    w = World()
+    w.temps["living"] = 18.0  # in demand: starts the north compressor
+    w.temps["bedroom"] = 19.85  # within the hysteresis band, not in demand on its own
+    w.step()
+    assert w.on("s_living")
+    assert w.on("s_bed")
+    assert w.events("compressor_share")[0].room_id == "bedroom"
+    # Office is on another compressor: not started.
+    w2 = World()
+    w2.temps["living"] = 18.0
+    w2.temps["office"] = 19.85
+    w2.step()
+    assert not w2.on("s_office")
+
+
+def test_compressor_sharing_respects_quiet_hours_and_dnd() -> None:
+    w = _quiet_world()
+    w.now = local(0, 23)
+    w.temps["living"] = 15.0
+    w.temps["bedroom"] = 15.9
+    w.step()
+    assert w.on("s_living")
+    assert not w.on("s_bed")
+    w2 = World()
+    commands.set_dnd(w2.state, "bedroom", w2.now, 60)
+    w2.temps["living"] = 18.0
+    w2.temps["bedroom"] = 19.85
+    w2.step()
+    assert not w2.on("s_bed")
+
+
+def test_preheat_uses_forecast() -> None:
+    from custom_components.climate_controller.engine import learning
+    from custom_components.climate_controller.engine.models import Source as Src
+
+    w = World(now=local(0, 3))
+    room = w.state.room("office")
+    for _ in range(3):
+        learning.record_sample(room, Src.SPLIT, 8.0, 3.0, 10.0)
+        learning.record_sample(room, Src.SPLIT, -4.0, 0.8, 10.0)
+    w.temps["office"] = 16.0
+    warm = w.step().rooms["office"].next_preheat
+    w2 = World(now=local(0, 3))
+    w2.state = w.state
+    w2.temps["office"] = 16.0
+    w2.forecast = tuple((local(0, h), -4.0) for h in range(0, 9))
+    cold = w2.step().rooms["office"].next_preheat
+    assert warm is not None and cold is not None and cold < warm

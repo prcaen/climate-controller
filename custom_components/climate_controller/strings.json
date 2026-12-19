@@ -81,7 +81,8 @@
             "group": "Compressor group",
             "switch_entity": "On/off switch",
             "climate_entity": "Climate entity (mode and setpoint)",
-            "fan_entity": "Fan entity (fan preset)"
+            "fan_entity": "Fan entity (fan preset)",
+            "temp_step": "Setpoint step accepted by the unit (default: its own)"
           }
         },
         "reconfigure": {
@@ -92,7 +93,8 @@
             "group": "Compressor group",
             "switch_entity": "On/off switch",
             "climate_entity": "Climate entity (mode and setpoint)",
-            "fan_entity": "Fan entity (fan preset)"
+            "fan_entity": "Fan entity (fan preset)",
+            "temp_step": "Setpoint step accepted by the unit (default: its own)"
           }
         }
       },
@@ -226,7 +228,9 @@
           "dnd_default_duration_min": "Default do-not-disturb duration",
           "long_absence_h": "Long absence from",
           "absence_temp": "Absence target (overrides the global one)",
-          "fault_timeout_min": "Fault delay (target not reached)",
+          "fault_check_min": "Fault check period",
+          "fault_min_rise": "Minimum rise per check period",
+          "share_margin": "Compressor sharing: start when this close to the target (0 = off)",
           "fault_retry_min": "Retry delay after a fault",
           "target_tolerance": "Target tolerance",
           "preheat_margin": "Preheat safety margin (ratio)",

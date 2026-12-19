@@ -42,6 +42,7 @@ from .const import (
     CONF_SPLITS,
     CONF_SWITCH,
     CONF_TEMP_SENSOR,
+    CONF_TEMP_STEP,
     CONF_WEATHER,
     CONF_WINDOWS,
     DEFAULT_ALARM_STATES,
@@ -276,6 +277,9 @@ class SplitSubentryFlow(_BaseSubentryFlow):
         )
         schema[vol.Required(CONF_CLIMATE, default=defaults.get(CONF_CLIMATE, vol.UNDEFINED))] = _entity("climate")
         schema[vol.Optional(CONF_FAN, description={"suggested_value": defaults.get(CONF_FAN)})] = _entity("fan")
+        schema[vol.Optional(CONF_TEMP_STEP, description={"suggested_value": defaults.get(CONF_TEMP_STEP)})] = (
+            selector.SelectSelector(selector.SelectSelectorConfig(options=["0.1", "0.5", "1"]))
+        )
         return vol.Schema(schema)
 
     def _validate(self, user_input: dict[str, Any]) -> dict[str, str]:
@@ -543,7 +547,9 @@ class ClimateControllerOptionsFlow(OptionsFlow):
             "dnd_default_duration_min": (5, 1440, 5, "min"),
             "long_absence_h": (1, 72, 0.5, "h"),
             "absence_temp": (5, 25, 0.5, "°C"),
-            "fault_timeout_min": (10, 480, 5, "min"),
+            "fault_check_min": (10, 240, 5, "min"),
+            "fault_min_rise": (0.1, 2, 0.1, "°C"),
+            "share_margin": (0, 1, 0.1, "°C"),
             "fault_retry_min": (10, 1440, 5, "min"),
             "target_tolerance": (0, 2, 0.1, "°C"),
             "preheat_margin": (0, 1, 0.05, None),

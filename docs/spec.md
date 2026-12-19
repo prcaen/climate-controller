@@ -50,7 +50,7 @@ Le modèle repose sur cinq objets configurés par l’utilisateur : la configura
 | Ne pas déranger (DND) | Mode par pièce, avec durée : l’intégration ne touche plus aux splits de la pièce et chauffe via la chaudière. |
 | Mode été | Actif quand l’extérieur dépasse 21 °C : le chauffage est coupé, la clim n’est jamais lancée automatiquement. |
 | Hors gel | Plancher absolu de 12 °C, prioritaire sur toute autre règle. |
-| Défaillance (fault) | Source indisponible, ou consigne non atteinte après 60 min de chauffe. Réessai automatique après 120 min. |
+| Défaillance (fault) | Source indisponible, ou température de la pièce qui ne monte pas d’au moins 0,2 °C en 30 min de chauffe. Réessai automatique après 120 min. |
 
 **Relations**
 
@@ -128,7 +128,9 @@ Ces exemples imposent que les presets soient libres (pas seulement jour/nuit) et
 | Durée DND par défaut | `dnd_default_duration_min` | 90 min (1 h 30) |
 | Absence courte / longue | `long_absence_h` | 8 h |
 | Consigne réduite en absence | `absence_temp` | 16 °C |
-| Délai de défaillance | `fault_timeout_min` | 60 min |
+| Période de contrôle de défaillance | `fault_check_min` | 30 min |
+| Hausse minimale par période | `fault_min_rise` | 0,2 °C |
+| Compresseur partagé : écart à la consigne pour démarrer (0 = désactivé) | `share_margin` | 0,1 °C |
 | Délai de réessai après défaillance | `fault_retry_min` | 120 min |
 | Tolérance consigne atteinte | `target_tolerance` | 0,3 °C |
 | Pas de réévaluation | `tick_s` | 60 s |
@@ -212,6 +214,9 @@ Chaque pièce est réévaluée toutes les 60 s et à chaque changement d’état
 - **Cycles minimaux** : un équipement démarré par l’intégration reste en marche au moins 30 min, et un équipement arrêté reste arrêté au moins 30 min, sauf hors gel (démarrage) et fenêtre (arrêt), qui passent outre pour les splits uniquement. La chaudière n’a aucune exception (voir Chaudière partagée).
 - **Consigne envoyée au split** : la consigne de la pièce plus un offset de 2 °C (paramétrable, surchargeable par pièce), car la sonde interne du split ne mesure pas la température réelle de la pièce. Exemple : pièce à 20 °C, split réglé à 22 °C. L’intégration régule sur la sonde de la pièce par marche/arrêt ; l’offset évite que le split se coupe de lui-même avant que la pièce soit à consigne. En climatisation, aucun offset n’est appliqué.
 - **Idempotence** : aucun appel de service si l’état demandé est déjà en place, pour ne pas user les équipements ni polluer le journal.
+- **Arrondi de la consigne des splits** : la consigne envoyée est arrondie au pas accepté par l’unité (attribut `target_temp_step`, ou pas réglé sur le split, 0,5 °C par défaut), vers le haut en chauffage, puis bornée à ses `min_temp` / `max_temp`. La comparaison avec l’état réel et la détection d’override se font sur cette valeur arrondie.
+- **Appels de service bornés** : un appel aux équipements sans réponse en 15 s est abandonné et noté au journal ; les splits sont commandés en parallèle, si bien qu’une unité lente ne retarde pas les autres pièces.
+- **Compresseur partagé** : quand le compresseur d’un groupe tourne déjà (ou démarre) pour une pièce, une autre pièce du même groupe dont la source est le split et qui est à moins de 0,1 °C (`share_margin`) sous sa consigne démarre maintenant au lieu de démarrer seule un peu plus tard. Le verrou de mode, la plage silence, le DND, les fenêtres et les overrides s’appliquent comme d’habitude.
 
 ### Pause globale
 
@@ -235,9 +240,9 @@ Un split se commande par trois entités aux rôles stricts : l’interrupteur al
 
 **Mise en marche**
 
-1. `climate` : mode voulu, puis consigne (cible pièce + offset), si différents de l’état réel.
-2. `fan` : preset de ventilateur global, s’il diffère.
-3. `switch` : `on`.
+1. `switch` : `on`, puis attente de la confirmation de l’état `on` (30 s au plus). Sans confirmation, rien d’autre n’est envoyé et la mise en marche est retentée à l’évaluation suivante.
+2. `climate` : mode voulu, puis consigne (cible pièce + offset), si différents de l’état réel.
+3. `fan` : preset de ventilateur global, s’il diffère.
 
 **Arrêt** : `switch` à `off` uniquement. Le mode, la consigne et le preset du ventilateur sont laissés tels quels.
 
@@ -379,6 +384,7 @@ t_{start} = t_{target} - \left( dead\_time + \frac{T_{target} - T_{room}}{rate(T
 
 - La marge de 10 % est paramétrable. La durée est bornée à 4 h pour un split et 6 h pour la chaudière (paramétrable).
 - `rate` est lu pour la source qui sera utilisée à ce moment : stratégie courante, ou chaudière pour une absence longue, ou split pour une absence courte.
+- `T_ext` est la température **prévue** : moyenne des prévisions horaires de l’entité météo (`weather.get_forecasts`, rafraîchies toutes les 30 min) sur les 6 h précédant l’heure visée, ou la température extérieure actuelle s’il n’y a pas de prévision.
 - Le calcul est refait à chaque évaluation : si la pièce se refroidit plus vite que prévu, le préchauffage avance.
 - L’heure prévue est publiée dans `sensor.<room>_next_preheat`.
 
@@ -410,18 +416,18 @@ Chaque sécurité a une détection, une réaction et une condition de sortie pr�
 | Sonde extérieure indisponible | `unavailable` ou `unknown` depuis 5 min | Température de l’entité météo locale | Sonde de retour |
 | Sonde extérieure et météo indisponibles | Les deux absentes | Dernière stratégie conservée, apprentissage suspendu | Une des deux revient |
 | Split indisponible | Entité `unavailable` depuis 5 min | Défaillance immédiate, bascule chaudière si possible | Réessai 2 h plus tard |
-| Split inefficace | Split en marche, pièce en demande, consigne non atteinte après 60 min | Défaillance, bascule chaudière si possible | Réessai 2 h plus tard |
-| Chaudière indisponible ou inefficace | Indisponible depuis 5 min, ou salon non à consigne après 60 min de chauffe (les autres pièces ne comptent pas) | Défaillance ; sous le seuil, splits forcés dans les pièces équipées en demande de chauffe | Réessai 2 h plus tard |
+| Split inefficace | Split en marche, pièce en demande, température de la pièce qui n’a pas gagné 0,2 °C en 30 min | Défaillance, bascule chaudière si possible | Réessai 2 h plus tard |
+| Chaudière indisponible ou inefficace | Indisponible depuis 5 min, ou température du salon qui n’a pas gagné 0,2 °C en 30 min de chauffe (les autres pièces ne comptent pas) | Défaillance ; sous le seuil, splits forcés dans les pièces équipées en demande de chauffe | Réessai 2 h plus tard |
 | Conflit de mode d’un groupe | Demande d’un mode opposé au verrou | Demande refusée, bascule chaudière si possible | Groupe revenu à `idle` |
 
 ### Cycle de défaillance
 
 1. La source est marquée défaillante, `binary_sensor.<room>_split_fault` ou `_boiler_fault` passe à `on`, avec la cause et l’heure du réessai.
 2. La pièce utilise l’autre source si elle en a une.
-3. Après 2 h, la source d’origine est réessayée si la stratégie la désigne toujours. Le minuteur de 60 min repart.
+3. Après 2 h, la source d’origine est réessayée si la stratégie la désigne toujours. Le contrôle de progression repart.
 4. Si elle atteint la consigne, la défaillance est levée. Sinon, retour à l’étape 1.
 
-Le minuteur de 60 min ne court que pendant que la source tourne et que la pièce est en demande ; il est mis en pause par une fenêtre ouverte, un override ou un DND.
+Le contrôle de progression note la température de la pièce au démarrage de la source, puis vérifie toutes les 30 min qu’elle a gagné au moins 0,2 °C (sinon défaillance), en repartant de la nouvelle température à chaque contrôle réussi. Il ne court que pendant que la source tourne et que la pièce est en demande ; une fenêtre ouverte, un override ou un DND le remettent à zéro.
 
 ### Ce que les sécurités ne font jamais
 
@@ -443,7 +449,7 @@ Exemples de messages (français) :
 
 - « Chambre : split arrêté, fenêtre ouverte depuis 30 s. »
 - « Salon : préchauffage lancé à 05:12 avec la chaudière pour 20 °C à 07:00 (1,4 °C/h appris à 2 °C extérieur). »
-- « Bureau : split défaillant, consigne non atteinte après 60 min. Bascule sur la chaudière, réessai à 16:40. »
+- « Bureau : split défaillant, la température ne monte pas (+0,1 °C en 30 min). Bascule sur la chaudière, réessai à 16:40. »
 - « Salle de bain : arrêt différé de 12 min, cycle minimal de 30 min. »
 - « Groupe Nord : clim refusée pour la Chambre, le groupe est en chauffage. »
 - « Absence longue jusqu’à 18:00 : consigne 16 °C, remise en température par la chaudière à 15:35. »
@@ -550,7 +556,7 @@ Le moteur de décision est du Python pur, sans dépendance à HA, ce qui permet 
 | Fenêtre ouverte 31 s | Splits de la pièce `off` ; reprise 3 min après fermeture |
 | Split démarré il y a 10 min, consigne atteinte | Arrêt différé de 20 min, raison `min_cycle_hold` |
 | Pièce à 11,8 °C, fenêtre ouverte, DND actif | Chauffe hors gel lancée |
-| Split en marche 60 min sans atteindre la consigne | Défaillance, bascule chaudière, réessai 2 h plus tard |
+| Split en marche 30 min sans que la pièce gagne 0,2 °C | Défaillance, bascule chaudière, réessai 2 h plus tard |
 | Chaudière indisponible sous le seuil | Splits forcés seulement dans les pièces équipées en demande de chauffe |
 | Télécommande change la consigne d’un split | Override : split non commandé pendant la durée configurée |
 | DND 2 h sur une pièce split + chaudière | Aucune commande aux splits, chaudière source de la pièce, fin automatique |

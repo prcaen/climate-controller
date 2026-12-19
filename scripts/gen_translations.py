@@ -61,7 +61,16 @@ T = {
     "window_open_delay_s": ("Window: delay before stopping", "Fenêtre : délai avant coupure"),
     "window_close_delay_s": ("Window: delay before resuming", "Fenêtre : délai de reprise"),
     "long_absence_h": ("Long absence from", "Absence longue à partir de"),
-    "fault_timeout_min": ("Fault delay (target not reached)", "Délai de défaillance (consigne non atteinte)"),
+    "fault_check_min": ("Fault check period", "Période de contrôle de défaillance"),
+    "fault_min_rise": ("Minimum rise per check period", "Hausse minimale par période de contrôle"),
+    "share_margin": (
+        "Compressor sharing: start when this close to the target (0 = off)",
+        "Compresseur partagé : démarrer à cet écart de la consigne (0 = désactivé)",
+    ),
+    "temp_step": (
+        "Setpoint step accepted by the unit (default: its own)",
+        "Pas de consigne accepté par l'unité (défaut : le sien)",
+    ),
     "fault_retry_min": ("Retry delay after a fault", "Délai de réessai après défaillance"),
     "target_tolerance": ("Target tolerance", "Tolérance consigne atteinte"),
     "preheat_margin": ("Preheat safety margin (ratio)", "Marge de préchauffage (ratio)"),
@@ -90,7 +99,9 @@ ADV = (
     "dnd_default_duration_min",
     "long_absence_h",
     "absence_temp",
-    "fault_timeout_min",
+    "fault_check_min",
+    "fault_min_rise",
+    "share_margin",
     "fault_retry_min",
     "target_tolerance",
     "preheat_margin",
@@ -115,7 +126,7 @@ ROOM = (
     "override_duration_min",
     "dnd_default_duration_min",
 )
-SPLIT = ("name", "group", "switch_entity", "climate_entity", "fan_entity")
+SPLIT = ("name", "group", "switch_entity", "climate_entity", "fan_entity", "temp_step")
 GROUP = ("name", "forced_mode")
 
 REASONS = {

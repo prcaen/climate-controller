@@ -24,6 +24,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
@@ -99,7 +100,9 @@ class ClimateControllerCoordinator:
         self.state = EngineState()
         self.store = StateStore(hass, entry.entry_id)
         self.actuator = Actuator(hass)
+        self.actuator.on_error = self._on_actuator_error
         self.decision: Decision | None = None
+        self.forecast: tuple[tuple[datetime, float], ...] = ()
         self.history: deque[dict[str, Any]] = deque(maxlen=DECISION_BUFFER)
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -136,12 +139,42 @@ class ClimateControllerCoordinator:
         self._unsubs.append(self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_stop))
         if self.hass.is_running:
             self._start()
+            await self._async_refresh_forecast()
         else:
             self._unsubs.append(self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._async_started))
 
     async def _async_started(self, _event: Event) -> None:
         self._start()
+        await self._async_refresh_forecast()
         await self.async_evaluate()
+
+    async def _async_refresh_forecast(self, _now: datetime | None = None) -> None:
+        """Cache the hourly forecast of the weather entity (used for preheating)."""
+        entity_id = self.data.get(CONF_WEATHER)
+        if not entity_id or self.hass.states.get(entity_id) is None:
+            self.forecast = ()
+            return
+        try:
+            async with asyncio.timeout(15):
+                response = await self.hass.services.async_call(
+                    "weather",
+                    "get_forecasts",
+                    {"entity_id": entity_id, "type": "hourly"},
+                    blocking=True,
+                    return_response=True,
+                )
+        except (HomeAssistantError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("No hourly forecast from %s: %s", entity_id, err)
+            self.forecast = ()
+            return
+        points: list[tuple[datetime, float]] = []
+        data: Any = response or {}
+        for item in (data.get(entity_id) or {}).get("forecast", []):
+            when = dt_util.parse_datetime(str(item.get("datetime", "")))
+            temp = item.get("temperature")
+            if when is not None and isinstance(temp, (int, float)):
+                points.append((dt_util.as_utc(when), float(temp)))
+        self.forecast = tuple(points)
 
     @callback
     def _start(self) -> None:
@@ -329,6 +362,9 @@ class ClimateControllerCoordinator:
                 hvac_mode=cl.state if cl else None,
                 target_temp=_attr_float(cl, ATTR_TEMPERATURE),
                 fan_preset=self._fan_preset(fan),
+                temp_step=_attr_float(cl, "target_temp_step"),
+                min_temp=_attr_float(cl, "min_temp"),
+                max_temp=_attr_float(cl, "max_temp"),
             )
         boiler = None
         if cfg.boiler_entity:
@@ -357,6 +393,7 @@ class ClimateControllerCoordinator:
             splits=splits,
             boiler=boiler,
             startup_grace=self._in_grace(),
+            outdoor_forecast=self.forecast,
         )
 
     def _fan_preset(self, fan: State | None) -> str | None:
@@ -394,8 +431,8 @@ class ClimateControllerCoordinator:
             decision = decide(self.config, snap, self.state)
             self.state = decision.state
             self.decision = decision
-            for cmd in decision.split_commands:
-                await self.actuator.async_split(self.config, cmd)
+            # Splits are independent: send in parallel, a slow unit does not delay the others.
+            await asyncio.gather(*(self.actuator.async_split(self.config, cmd) for cmd in decision.split_commands))
             if decision.boiler_command is not None:
                 await self.actuator.async_boiler(self.config, decision.boiler_command)
             for event in decision.events:
@@ -447,6 +484,14 @@ class ClimateControllerCoordinator:
                 data["entity_id"] = entity_id
         _LOGGER.debug("decision %s", data)
         self.hass.bus.async_fire(EVENT_DECISION, data)
+
+    @callback
+    def _on_actuator_error(self, code: str, entity_id: str, service: str) -> None:
+        room_id = None
+        if entity_id in self._entity_by_split:
+            room = self.config.split_room(self._entity_by_split[entity_id][0])
+            room_id = room.id if room else None
+        self._fire(LogEvent(code, room_id, {"entity": entity_id, "service": service}))
 
     def room_entity_id(self, room_id: str) -> str | None:
         """Entity id of a room's virtual thermostat."""

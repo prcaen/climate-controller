@@ -81,7 +81,8 @@
             "group": "Groupe compresseur",
             "switch_entity": "Interrupteur marche/arrêt",
             "climate_entity": "Entité climate (mode et consigne)",
-            "fan_entity": "Entité fan (preset ventilateur)"
+            "fan_entity": "Entité fan (preset ventilateur)",
+            "temp_step": "Pas de consigne accepté par l'unité (défaut : le sien)"
           }
         },
         "reconfigure": {
@@ -92,7 +93,8 @@
             "group": "Groupe compresseur",
             "switch_entity": "Interrupteur marche/arrêt",
             "climate_entity": "Entité climate (mode et consigne)",
-            "fan_entity": "Entité fan (preset ventilateur)"
+            "fan_entity": "Entité fan (preset ventilateur)",
+            "temp_step": "Pas de consigne accepté par l'unité (défaut : le sien)"
           }
         }
       },
@@ -226,7 +228,9 @@
           "dnd_default_duration_min": "Durée « ne pas déranger » par défaut",
           "long_absence_h": "Absence longue à partir de",
           "absence_temp": "Consigne d'absence (surcharge)",
-          "fault_timeout_min": "Délai de défaillance (consigne non atteinte)",
+          "fault_check_min": "Période de contrôle de défaillance",
+          "fault_min_rise": "Hausse minimale par période de contrôle",
+          "share_margin": "Compresseur partagé : démarrer à cet écart de la consigne (0 = désactivé)",
           "fault_retry_min": "Délai de réessai après défaillance",
           "target_tolerance": "Tolérance consigne atteinte",
           "preheat_margin": "Marge de préchauffage (ratio)",

@@ -47,6 +47,15 @@ Actions: `climate_controller.set_return_time` (`return_time` or `duration`, for 
 
 Every decision is written to the logbook, in English or French, with its reason. The integration sends no notification.
 
+## Split control details
+
+- Switching on: the switch first, then, once it confirms `on` (30 s at most), mode, setpoint and fan preset.
+- The setpoint is rounded up to the step the unit accepts (its `target_temp_step`, or the step set on the split, for example 1 °C for units driven through Matter) and kept within its min/max.
+- A call that gets no answer within 15 s is abandoned and logged; splits are driven in parallel.
+- Fault: a running source whose room does not gain 0.2 °C in 30 min is faulty (both values configurable).
+- Compressor sharing: when a group's compressor already runs, another room of the group within 0.1 °C of its target starts now.
+- Preheating uses the hourly forecast of the weather entity when available.
+
 ## Boiler protection
 
 The boiler never changes state (heating ↔ standby) less than 30 minutes after the previous change, with no exception (not even frost protection or an open window). A manual change on the boiler restarts the counter, which is persisted across restarts. The boiler is never sent `off`: standby is a 12 °C setpoint.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timedelta
+import math
 
 from . import learning
 from .models import (
@@ -160,6 +161,7 @@ def _raise_fault(
     fault.since = now
     fault.retry_at = now + timedelta(minutes=cfg.settings.fault_retry_min)
     fault.timer_min = 0.0
+    fault.baseline_temp = None
     events.append(LogEvent(f"{kind}_fault", room_id, {"cause": cause, "retry_at": _iso(fault.retry_at)}))
 
 
@@ -177,6 +179,7 @@ def _fault_progress(
     running_in_demand: bool,
     reached: bool,
     paused: bool,
+    temp: float | None,
     step_min: float,
     now: datetime,
     cfg: EngineConfig,
@@ -184,7 +187,9 @@ def _fault_progress(
     room_id: str | None,
     kind: str,
 ) -> None:
-    """60-min 'target not reached' timer, paused by window/override/DND."""
+    """Progress check: the room must gain ``fault_min_rise`` every ``fault_check_min``
+    of running in demand. Restarted after a window, override or DND."""
+    s = cfg.settings
     if fault.active:
         return
     if reached:
@@ -192,12 +197,27 @@ def _fault_progress(
             fault.retrying = False
             events.append(LogEvent(f"{kind}_fault_cleared", room_id, {}))
         fault.timer_min = 0.0
+        fault.baseline_temp = None
         return
-    if not running_in_demand or paused:
+    if not running_in_demand or paused or temp is None:
+        fault.timer_min = 0.0
+        fault.baseline_temp = None
+        return
+    if fault.baseline_temp is None:
+        fault.baseline_temp = temp
+        fault.timer_min = 0.0
         return
     fault.timer_min += step_min
-    if fault.timer_min >= cfg.settings.fault_timeout_min:
-        _raise_fault(fault, "target_not_reached", now, cfg, events, room_id, kind)
+    if fault.timer_min < s.fault_check_min:
+        return
+    rise = temp - fault.baseline_temp
+    if rise < s.fault_min_rise:
+        _raise_fault(fault, "no_progress", now, cfg, events, room_id, kind)
+        events[-1].params.update({"rise": round(rise, 2), "minutes": s.fault_check_min})
+        fault.baseline_temp = None
+        return
+    fault.baseline_temp = temp
+    fault.timer_min = 0.0
 
 
 # --------------------------------------------------------------------------
@@ -358,6 +378,40 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
             elif temp >= target:
                 room.demand = False
 
+    # ---- compressor sharing -------------------------------------------
+    # A group whose compressor already runs (or is about to) for one room lets
+    # another room of the group close to its target start now, rather than
+    # starting on its own a bit later.
+    if s.share_margin > 0:
+        running_groups: set[str] = set()
+        for room_id, room_cfg in cfg.rooms.items():
+            for sid in room_cfg.split_ids:
+                st = _split_state(snap, sid)
+                group_id = cfg.splits[sid].group_id
+                if group_lock.get(group_id) == GroupMode.COOL or not st.available:
+                    continue
+                if (st.switch_on and st.hvac_mode != COOL) or (
+                    sources[room_id] == Source.SPLIT and state.room(room_id).demand
+                ):
+                    running_groups.add(group_id)
+        for room_id, room_cfg in cfg.rooms.items():
+            room = state.room(room_id)
+            intent = intents[room_id]
+            temp = snap.room_temps.get(room_id)
+            if (
+                room.demand
+                or sources[room_id] != Source.SPLIT
+                or intent.target is None
+                or temp is None
+                or intent.frost
+                or intent.safety
+                or temp > intent.target - s.share_margin
+            ):
+                continue
+            if any(cfg.splits[sid].group_id in running_groups for sid in room_cfg.split_ids):
+                room.demand = True
+                events.append(LogEvent("compressor_share", room_id, {"target": intent.target}))
+
     # ---- split commands -----------------------------------------------
     split_commands: list[SplitCommand] = []
     suppressed: list[str] = []
@@ -403,7 +457,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
 
             lock = group_lock.get(cfg.splits[split_id].group_id, GroupMode.IDLE)
             want_on = source == Source.SPLIT and room.demand and intent.target is not None and lock != GroupMode.COOL
-            setpoint = round((intent.target or 0) + offset, 1)
+            setpoint = split_setpoint((intent.target or 0) + offset, st, cfg.splits[split_id].temp_step)
             if want_on and not st.switch_on:
                 if not intent.frost and rt.last_off is not None and now - rt.last_off < min_cycle:
                     held_rooms.add(room_id)
@@ -471,6 +525,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                 running_in_demand=heating and ref_temp is not None and boiler_demand,
                 reached=reached,
                 paused=ref_intent.window or boiler_override or ref_room.sensor_safety,
+                temp=ref_temp,
                 step_min=step_min,
                 now=now,
                 cfg=cfg,
@@ -496,6 +551,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                 running_in_demand=source == Source.SPLIT and any_split_on and room.demand,
                 reached=reached or not room.demand,
                 paused=intent.window or intent.dnd or overridden or room.sensor_safety,
+                temp=temp,
                 step_min=step_min,
                 now=now,
                 cfg=cfg,
@@ -643,6 +699,17 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         next_wakeup=min(future) if future else None,
         suppressed=suppressed,
     )
+
+
+def split_setpoint(value: float, st: SplitState, step_override: float | None = None) -> float:
+    """Round up to the split's step (heating: never below the wanted value) and clamp."""
+    step = step_override or st.temp_step or 0.5
+    rounded = math.ceil(round(value / step, 6)) * step
+    if st.min_temp is not None:
+        rounded = max(rounded, st.min_temp)
+    if st.max_temp is not None:
+        rounded = min(rounded, st.max_temp)
+    return round(rounded, 2)
 
 
 def _emit(

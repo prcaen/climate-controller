@@ -25,6 +25,7 @@ from .const import (
     CONF_SPLITS,
     CONF_SWITCH,
     CONF_TEMP_SENSOR,
+    CONF_TEMP_STEP,
     CONF_WINDOWS,
     DEFAULT_PRESETS,
     DEFAULT_SCHEDULE_ID,
@@ -132,6 +133,7 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
                 switch_entity=sub.data[CONF_SWITCH],
                 climate_entity=sub.data[CONF_CLIMATE],
                 fan_entity=sub.data.get(CONF_FAN),
+                temp_step=_opt_float(sub.data.get(CONF_TEMP_STEP)),
             )
     # Splits pointing to a deleted group get their own implicit group.
     for split in list(splits.values()):
