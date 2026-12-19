@@ -35,7 +35,6 @@ class Intent:
     safety: bool = False
     window: bool = False
     dnd: bool = False
-    allow_boiler: bool = True
     allow_split: bool = True
     next_preheat: datetime | None = None
     preheat_goal: datetime | None = None
@@ -126,7 +125,7 @@ def update_frost(room: RoomState, temp: float | None, cfg: EngineConfig) -> None
 
 def preferred_source(room_cfg: RoomConfig, cfg: EngineConfig, strategy: Strategy | None) -> Source:
     """Source the strategy designates for this room, ignoring health."""
-    has_boiler = room_cfg.has_boiler and cfg.boiler_entity is not None
+    has_boiler = room_cfg.has_boiler
     if not room_cfg.split_ids:
         return Source.BOILER if has_boiler else Source.NONE
     if strategy == Strategy.BOILER and has_boiler:
@@ -187,7 +186,7 @@ def compute_intent(
     if room.hvac_mode == RoomMode.OFF:
         return Intent(Reason.MANUAL_OFF, None, schedule_target=schedule_target)
 
-    # 5. Do not disturb: splits untouched, boiler on the schedule target.
+    # 5. Do not disturb: splits untouched (radiators, if any, on their own thermostat).
     if room.dnd_until is not None and now < room.dnd_until:
         return Intent(
             Reason.DND,
@@ -203,9 +202,7 @@ def compute_intent(
     )
 
     # 6. Manual override on one of the room's units (equipment-level).
-    if any(state.split_overrides.get(sid) for sid in room_cfg.split_ids) or (
-        room_cfg.has_boiler and state.boiler.override_until is not None
-    ):
+    if any(state.split_overrides.get(sid) for sid in room_cfg.split_ids):
         intent.reason = Reason.OVERRIDE if intent.reason in (Reason.SCHEDULE, Reason.MANUAL) else intent.reason
     return intent
 
@@ -226,7 +223,7 @@ def _absence_or_schedule(
     now = snap.now
     temp = snap.room_temps.get(room_cfg.id)
     absence = cfg.room_absence_temp(room_cfg)
-    split_only = not (room_cfg.has_boiler and cfg.boiler_entity is not None)
+    split_only = not room_cfg.has_boiler
 
     # 7. Absence.
     if presence != Presence.HOME:
@@ -234,7 +231,6 @@ def _absence_or_schedule(
         intent = Intent(
             Reason.AWAY_SHORT if short else Reason.AWAY_LONG,
             absence,
-            allow_boiler=not short,
             allow_split=(strategy == Strategy.HEAT_PUMP) or split_only or not short,
             schedule_target=schedule_target,
         )
@@ -242,10 +238,9 @@ def _absence_or_schedule(
             goal_slot = current_slot(cfg.room_schedule(room_cfg), ret, snap.tz)
             goal_target = cfg.presets.get(goal_slot.preset, absence)
             if goal_target > absence:
-                if short:
-                    source = Source.SPLIT if intent.allow_split and room_cfg.split_ids else None
-                else:
-                    source = Source.BOILER if not split_only else Source.SPLIT
+                # Only the splits can preheat: the boiler runs on its own thermostat.
+                below_balance = strategy == Strategy.BOILER and not split_only
+                source = Source.SPLIT if intent.allow_split and room_cfg.split_ids and not below_balance else None
                 if source is not None:
                     duration = learning.preheat_duration(
                         room, source, expected_outdoor(snap, ret, outdoor), temp, goal_target, s
@@ -256,8 +251,6 @@ def _absence_or_schedule(
                         intent.reason = Reason.PREHEAT
                         intent.target = goal_target
                         intent.preheat_goal = ret
-                        if source == Source.BOILER:
-                            intent.allow_split = strategy == Strategy.HEAT_PUMP
         return intent
 
     # Manual target / preset / heat mode on the virtual thermostat.

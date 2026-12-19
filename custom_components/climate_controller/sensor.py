@@ -29,7 +29,6 @@ class RoomSensorDesc:
     options: list[str] | None = None
     diagnostic: bool = False
     needs_split: bool = False
-    needs_boiler: bool = False
 
 
 ROOM_SENSORS = (
@@ -55,9 +54,6 @@ ROOM_SENSORS = (
     RoomSensorDesc(
         key="heat_rate_split", value=lambda r: r.heat_rate_split, unit="°C/h", diagnostic=True, needs_split=True
     ),
-    RoomSensorDesc(
-        key="heat_rate_boiler", value=lambda r: r.heat_rate_boiler, unit="°C/h", diagnostic=True, needs_boiler=True
-    ),
 )
 
 
@@ -69,9 +65,7 @@ async def async_setup_entry(
     cfg = coordinator.config
     for room in cfg.rooms.values():
         entities = [
-            RoomSensor(coordinator, room, desc)
-            for desc in ROOM_SENSORS
-            if (not desc.needs_split or room.split_ids) and (not desc.needs_boiler or room.has_boiler)
+            RoomSensor(coordinator, room, desc) for desc in ROOM_SENSORS if not desc.needs_split or room.split_ids
         ]
         async_add_entities(entities, config_subentry_id=room.id)
     subentries = entry.subentries
@@ -111,7 +105,7 @@ class RoomSensor(RoomEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Learning details on the rate sensors."""
-        if self.desc.key == "heat_rate_split" or self.desc.key == "heat_rate_boiler":
+        if self.desc.key == "heat_rate_split":
             room = self.coordinator.state.room(self.room.id)
             return {"preheat_deviations_min": list(room.preheat_deviations)}
         return None
@@ -189,18 +183,6 @@ class StrategySensor(ControllerEntity, SensorEntity):
         """heat_pump / boiler / summer."""
         d = self.coordinator.decision
         return str(d.strategy) if d and d.strategy else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Boiler demand and anti-short-cycle info."""
-        st = self.coordinator.state.boiler
-        d = self.coordinator.decision
-        return {
-            "boiler_demand": d.boiler_demand if d else None,
-            "boiler_phase": str(st.phase) if st.phase else None,
-            "boiler_last_change": st.last_change,
-            "boiler_override_until": st.override_until,
-        }
 
 
 class PresenceSensor(ControllerEntity, SensorEntity):

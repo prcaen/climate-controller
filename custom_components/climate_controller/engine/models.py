@@ -24,6 +24,7 @@ class Source(StrEnum):
     """What heats a room."""
 
     SPLIT = "split"
+    # Left to the boiler's own thermostat (radiators): never commanded.
     BOILER = "boiler"
     NONE = "none"
 
@@ -73,13 +74,6 @@ class RoomMode(StrEnum):
     OFF = "off"
 
 
-class BoilerPhase(StrEnum):
-    """State of the boiler as the integration sees it."""
-
-    HEATING = "heating"
-    IDLE = "idle"
-
-
 # --------------------------------------------------------------------------
 # Configuration
 # --------------------------------------------------------------------------
@@ -95,9 +89,7 @@ class Settings:
     frost_temp: float = 12.0
     frost_margin: float = 0.5
     split_setpoint_offset: float = 2.0
-    boiler_idle_setpoint: float = 12.0
     min_cycle_min: int = 30
-    boiler_min_cycle_min: int = 30
     window_open_delay_s: int = 30
     window_close_delay_s: int = 180
     override_duration_min: int = 120
@@ -113,12 +105,6 @@ class Settings:
     sensor_recovery_min: int = 2
     preheat_margin: float = 0.1
     preheat_max_split_h: float = 4.0
-    preheat_max_boiler_h: float = 6.0
-
-    def __post_init__(self) -> None:
-        # The boiler goes into fault with shorter cycles: never below 30 min.
-        if self.boiler_min_cycle_min < 30:
-            object.__setattr__(self, "boiler_min_cycle_min", 30)
 
 
 @dataclass(frozen=True)
@@ -151,6 +137,7 @@ class RoomConfig:
     name: str
     temp_sensor: str
     split_ids: tuple[str, ...] = ()
+    # Also heated by radiators (the boiler runs on its own thermostat).
     has_boiler: bool = False
     window_sensors: tuple[str, ...] = ()
     schedule_id: str | None = None
@@ -191,25 +178,12 @@ class EngineConfig:
     presets: dict[str, float]
     schedules: dict[str, Schedule]
     default_schedule_id: str
-    boiler_entity: str | None = None
-    boiler_reference_room: str | None = None
 
     def room_schedule(self, room: RoomConfig) -> Schedule:
         """Schedule of a room, the default one when unset or unknown."""
         if room.schedule_id and room.schedule_id in self.schedules:
             return self.schedules[room.schedule_id]
         return self.schedules[self.default_schedule_id]
-
-    def reference_room(self) -> str | None:
-        """Room holding the boiler's thermostat."""
-        if self.boiler_entity is None:
-            return None
-        if self.boiler_reference_room in self.rooms:
-            return self.boiler_reference_room
-        for room in self.rooms.values():
-            if room.has_boiler:
-                return room.id
-        return None
 
     def room_absence_temp(self, room: RoomConfig) -> float:
         """Reduced target while away."""
@@ -263,15 +237,6 @@ class SplitState:
 
 
 @dataclass(frozen=True)
-class BoilerState:
-    """Observed state of the boiler climate entity."""
-
-    available: bool = True
-    hvac_mode: str | None = None
-    target_temp: float | None = None
-
-
-@dataclass(frozen=True)
 class Snapshot:
     """Inputs of one evaluation."""
 
@@ -284,7 +249,6 @@ class Snapshot:
     alarm_armed: bool | None = False
     return_time_entity: datetime | None = None
     splits: dict[str, SplitState] = field(default_factory=dict)
-    boiler: BoilerState | None = None
     startup_grace: bool = False
     # Hourly outdoor forecast (time, °C), from the weather entity.
     outdoor_forecast: tuple[tuple[datetime, float], ...] = ()
@@ -307,7 +271,7 @@ def _iso(value: datetime | None) -> str | None:
 
 @dataclass
 class FaultState:
-    """Fault of one source (a room's splits, or the boiler)."""
+    """Fault of a room's splits."""
 
     active: bool = False
     cause: str | None = None
@@ -458,38 +422,6 @@ class SplitRuntime:
 
 
 @dataclass
-class BoilerRuntime:
-    """Boiler anti-short-cycle counter, override and fault."""
-
-    phase: BoilerPhase | None = None
-    last_change: datetime | None = None
-    override_until: datetime | None = None
-    fault: FaultState = field(default_factory=FaultState)
-    deferred_logged: str | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize."""
-        return {
-            "phase": str(self.phase) if self.phase else None,
-            "last_change": _iso(self.last_change),
-            "override_until": _iso(self.override_until),
-            "fault": self.fault.to_dict(),
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> BoilerRuntime:
-        """Deserialize."""
-        data = data or {}
-        phase = data.get("phase")
-        return cls(
-            phase=BoilerPhase(phase) if phase else None,
-            last_change=_dt(data.get("last_change")),
-            override_until=_dt(data.get("override_until")),
-            fault=FaultState.from_dict(data.get("fault")),
-        )
-
-
-@dataclass
 class AbsenceState:
     """Alarm-driven absence."""
 
@@ -527,7 +459,6 @@ class EngineState:
     splits: dict[str, SplitRuntime] = field(default_factory=dict)
     split_overrides: dict[str, datetime] = field(default_factory=dict)
     groups: dict[str, str] = field(default_factory=dict)
-    boiler: BoilerRuntime = field(default_factory=BoilerRuntime)
     absence: AbsenceState = field(default_factory=AbsenceState)
     strategy: Strategy | None = None
     paused: bool = False
@@ -551,7 +482,6 @@ class EngineState:
             "splits": {k: v.to_dict() for k, v in self.splits.items()},
             "split_overrides": {k: v.isoformat() for k, v in self.split_overrides.items()},
             "groups": dict(self.groups),
-            "boiler": self.boiler.to_dict(),
             "absence": self.absence.to_dict(),
             "strategy": str(self.strategy) if self.strategy else None,
             "paused": self.paused,
@@ -568,7 +498,6 @@ class EngineState:
             splits={k: SplitRuntime.from_dict(v) for k, v in data.get("splits", {}).items()},
             split_overrides={k: v for k, v in ((k, _dt(v)) for k, v in data.get("split_overrides", {}).items()) if v},
             groups=dict(data.get("groups", {})),
-            boiler=BoilerRuntime.from_dict(data.get("boiler")),
             absence=AbsenceState.from_dict(data.get("absence")),
             strategy=Strategy(strategy) if strategy else None,
             paused=bool(data.get("paused", False)),
@@ -595,15 +524,6 @@ class SplitCommand:
     hvac_mode: str | None = None
     target_temp: float | None = None
     fan_preset: str | None = None
-    frost: bool = False
-
-
-@dataclass(frozen=True)
-class BoilerCommand:
-    """Boiler setpoint (always mode heat; never off)."""
-
-    target_temp: float
-    phase: BoilerPhase
     frost: bool = False
 
 
@@ -636,9 +556,7 @@ class RoomResult:
     split_fault: bool = False
     split_fault_retry: datetime | None = None
     split_fault_cause: str | None = None
-    boiler_fault: bool = False
     heat_rate_split: float | None = None
-    heat_rate_boiler: float | None = None
     override_until: datetime | None = None
     dnd_until: datetime | None = None
     preset: str | None = None
@@ -659,7 +577,6 @@ class Decision:
 
     state: EngineState
     split_commands: list[SplitCommand]
-    boiler_command: BoilerCommand | None
     events: list[LogEvent]
     rooms: dict[str, RoomResult]
     groups: dict[str, GroupResult]
@@ -667,6 +584,5 @@ class Decision:
     presence: Presence
     outdoor_temp: float | None
     outdoor_origin: str | None
-    boiler_demand: bool
     next_wakeup: datetime | None = None
     suppressed: list[str] = field(default_factory=list)

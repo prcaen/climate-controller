@@ -9,8 +9,6 @@ from homeassistant.config_entries import ConfigEntry
 
 from .const import (
     CONF_ABSENCE_TEMP,
-    CONF_BOILER,
-    CONF_BOILER_REFERENCE_ROOM,
     CONF_CLIMATE,
     CONF_DND_MIN,
     CONF_FAN,
@@ -139,7 +137,6 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
     for split in list(splits.values()):
         if split.group_id not in groups:
             groups[split.group_id] = GroupConfig(id=split.group_id, name=split.name)
-    boiler = data.get(CONF_BOILER) or None
     for sub in entry.subentries.values():
         if sub.subentry_type != SUBENTRY_ROOM:
             continue
@@ -149,7 +146,7 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
             name=sub.title,
             temp_sensor=d[CONF_TEMP_SENSOR],
             split_ids=tuple(s for s in d.get(CONF_SPLITS, []) if s in splits),
-            has_boiler=bool(d.get(CONF_HAS_BOILER)) and boiler is not None,
+            has_boiler=bool(d.get(CONF_HAS_BOILER)),
             window_sensors=tuple(d.get(CONF_WINDOWS, [])),
             schedule_id=d.get(CONF_SCHEDULE) or None,
             absence_temp=_opt_float(d.get(CONF_ABSENCE_TEMP)),
@@ -167,8 +164,6 @@ def build_engine_config(entry: ConfigEntry) -> EngineConfig:
         presets=presets,
         schedules=schedules,
         default_schedule_id=default_id,
-        boiler_entity=boiler,
-        boiler_reference_room=entry.options.get(CONF_BOILER_REFERENCE_ROOM),
     )
 
 

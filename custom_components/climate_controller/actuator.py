@@ -3,7 +3,7 @@
 Each command only calls the services whose state differs from the target,
 following the split sequence: switch on, wait until it confirms 'on', then
 climate (mode, then setpoint) and fan preset. Stopping a split = switch off only; the climate entity is
-never used to turn a split off, and the boiler never receives ``off``.
+never used to turn a split off. The boiler is never commanded.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from homeassistant.core import Context, Event, EventStateChangedData, HomeAssist
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
-from .engine.models import BoilerCommand, EngineConfig, SplitCommand
+from .engine.models import EngineConfig, SplitCommand
 
 _LOGGER = logging.getLogger(__name__)
 EXPECTATION_TTL_S = 600
@@ -190,14 +190,3 @@ class Actuator:
         finally:
             unsub()
         return True
-
-    async def async_boiler(self, cfg: EngineConfig, cmd: BoilerCommand) -> None:
-        """Mode heat and setpoint (never off)."""
-        assert cfg.boiler_entity is not None
-        context = self._context()
-        boiler = self.hass.states.get(cfg.boiler_entity)
-        data: dict[str, Any] = {ATTR_ENTITY_ID: cfg.boiler_entity, ATTR_TEMPERATURE: cmd.target_temp}
-        if boiler is None or boiler.state != "heat":
-            data["hvac_mode"] = "heat"
-        self._expect(cfg.boiler_entity, hvac_mode="heat", temperature=float(cmd.target_temp))
-        await self._call("climate", "set_temperature", data, context)

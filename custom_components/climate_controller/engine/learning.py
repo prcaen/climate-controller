@@ -92,7 +92,7 @@ def preheat_duration(
         return timedelta(0)
     rate, dead = lookup(room, source, outdoor)
     minutes = (dead + (target - current) / rate * 60) * (1 + settings.preheat_margin)
-    cap_h = settings.preheat_max_boiler_h if source == Source.BOILER else settings.preheat_max_split_h
+    cap_h = settings.preheat_max_split_h
     return timedelta(minutes=min(minutes, cap_h * 60))
 
 

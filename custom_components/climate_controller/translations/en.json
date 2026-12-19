@@ -3,11 +3,10 @@
     "step": {
       "user": {
         "title": "Climate Controller",
-        "description": "Outdoor temperature and boiler.",
+        "description": "Outdoor temperature.",
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
-          "weather_entity": "Fallback weather entity",
-          "boiler_entity": "Boiler (climate entity)"
+          "weather_entity": "Fallback weather entity"
         }
       },
       "absence": {
@@ -117,13 +116,13 @@
       "step": {
         "user": {
           "title": "Room",
-          "description": "A room needs at least one split or the boiler.",
+          "description": "A room needs at least one split or radiators.",
           "data": {
             "name": "Name",
             "area": "Area",
             "temperature_sensor": "Room temperature sensor",
             "splits": "Splits",
-            "has_boiler": "Heated by the boiler (radiators)",
+            "has_boiler": "Also heated by radiators (boiler on its own thermostat)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
             "quiet_start": "Quiet hours: start (splits never run)",
@@ -136,13 +135,13 @@
         },
         "reconfigure": {
           "title": "Room",
-          "description": "A room needs at least one split or the boiler.",
+          "description": "A room needs at least one split or radiators.",
           "data": {
             "name": "Name",
             "area": "Area",
             "temperature_sensor": "Room temperature sensor",
             "splits": "Splits",
-            "has_boiler": "Heated by the boiler (radiators)",
+            "has_boiler": "Also heated by radiators (boiler on its own thermostat)",
             "window_sensors": "Window sensors",
             "schedule": "Schedule (default if empty)",
             "quiet_start": "Quiet hours: start (splits never run)",
@@ -157,7 +156,7 @@
       "error": {
         "wrong_domain": "Wrong entity type",
         "entity_not_found": "Entity not found",
-        "no_source": "Choose at least one split or the boiler",
+        "no_source": "Choose at least one split or radiators",
         "split_in_other_room": "A split belongs to another room",
         "quiet_incomplete": "Set both the start and the end"
       },
@@ -182,14 +181,12 @@
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "weather_entity": "Fallback weather entity",
-          "boiler_entity": "Boiler (climate entity)",
           "alarm_entity": "Alarm panel",
           "alarm_away_states": "States meaning 'away'",
           "return_time_entity": "Return time entity (datetime / input_datetime)",
           "balance_point": "Heat pump / boiler balance point",
           "summer_threshold": "Summer mode threshold",
-          "frost_temp": "Frost protection",
-          "boiler_reference_room": "Room of the boiler's thermostat"
+          "frost_temp": "Frost protection"
         }
       },
       "presets": {
@@ -219,9 +216,7 @@
         "data": {
           "balance_hysteresis": "Balance point hysteresis",
           "split_setpoint_offset": "Split setpoint offset",
-          "boiler_idle_setpoint": "Boiler standby setpoint (instead of off)",
           "min_cycle_min": "Split minimum cycle",
-          "boiler_min_cycle_min": "Boiler minimum time between state changes (≥ 30 min)",
           "window_open_delay_s": "Window: delay before stopping",
           "window_close_delay_s": "Window: delay before resuming",
           "override_duration_min": "Override duration",
@@ -234,8 +229,7 @@
           "fault_retry_min": "Retry delay after a fault",
           "target_tolerance": "Target tolerance",
           "preheat_margin": "Preheat safety margin (ratio)",
-          "preheat_max_split_h": "Max preheat with a split",
-          "preheat_max_boiler_h": "Max preheat with the boiler"
+          "preheat_max_split_h": "Max preheat with a split"
         }
       }
     },
@@ -277,7 +271,7 @@
         "name": "Active source",
         "state": {
           "split": "Split",
-          "boiler": "Boiler",
+          "boiler": "Boiler (own thermostat)",
           "none": "None"
         }
       },
@@ -309,9 +303,6 @@
       },
       "heat_rate_split": {
         "name": "Learned heat rate (split)"
-      },
-      "heat_rate_boiler": {
-        "name": "Learned heat rate (boiler)"
       },
       "group_mode": {
         "name": "Mode",
@@ -351,9 +342,6 @@
       },
       "split_fault": {
         "name": "Split fault"
-      },
-      "boiler_fault": {
-        "name": "Boiler fault"
       },
       "summer_mode": {
         "name": "Summer mode"
@@ -413,7 +401,7 @@
     },
     "set_dnd": {
       "name": "Do not disturb",
-      "description": "Stop controlling the room's splits; the boiler heats the room.",
+      "description": "Stop controlling the room's splits; radiators, if any, keep heating on the boiler's thermostat.",
       "fields": {
         "entity_id": {
           "name": "Room",
@@ -455,7 +443,7 @@
         },
         "source": {
           "name": "Source",
-          "description": "split or boiler (both if empty)."
+          "description": "split (all if empty)."
         }
       }
     }

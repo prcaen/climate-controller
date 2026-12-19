@@ -53,7 +53,6 @@ from .const import (
 from .engine import commands
 from .engine.engine import decide
 from .engine.models import (
-    BoilerState,
     Decision,
     EngineConfig,
     EngineState,
@@ -212,8 +211,6 @@ class ClimateControllerCoordinator:
         for key in (CONF_OUTDOOR_SENSOR, CONF_WEATHER, CONF_ALARM, CONF_RETURN_ENTITY):
             if self.data.get(key):
                 ids.add(self.data[key])
-        if cfg.boiler_entity:
-            ids.add(cfg.boiler_entity)
         for room in cfg.rooms.values():
             ids.add(room.temp_sensor)
             ids.update(room.window_sensors)
@@ -271,13 +268,6 @@ class ClimateControllerCoordinator:
         if self.actuator.is_own_context(new.context):
             return
         now = dt_util.utcnow()
-        if entity_id == self.config.boiler_entity:
-            changed = self._climate_changes(old, new, ignore_off=False)
-            if changed and not self.actuator.matches_expectation(entity_id, changed):
-                until = commands.register_boiler_override(self.config, self.state, now)
-                self._fire(LogEvent("boiler_override", None, {"until": until.isoformat(), **_jsonable(changed)}))
-                self._notify()
-            return
         if entity_id not in self._entity_by_split:
             return
         split_id, role = self._entity_by_split[entity_id]
@@ -378,14 +368,6 @@ class ClimateControllerCoordinator:
                 min_temp=_attr_float(cl, "min_temp"),
                 max_temp=_attr_float(cl, "max_temp"),
             )
-        boiler = None
-        if cfg.boiler_entity:
-            st = get(cfg.boiler_entity)
-            boiler = BoilerState(
-                available=st is not None and st.state not in _BAD,
-                hvac_mode=st.state if st else None,
-                target_temp=_attr_float(st, ATTR_TEMPERATURE),
-            )
         windows: dict[str, bool | None] = {}
         temps: dict[str, float | None] = {}
         for room in cfg.rooms.values():
@@ -403,7 +385,6 @@ class ClimateControllerCoordinator:
             alarm_armed=alarm,
             return_time_entity=return_time,
             splits=splits,
-            boiler=boiler,
             startup_grace=self._in_grace(),
             outdoor_forecast=self.forecast,
         )
@@ -445,8 +426,6 @@ class ClimateControllerCoordinator:
             self.decision = decision
             # Splits are independent: send in parallel, a slow unit does not delay the others.
             await asyncio.gather(*(self.actuator.async_split(self.config, cmd) for cmd in decision.split_commands))
-            if decision.boiler_command is not None:
-                await self.actuator.async_boiler(self.config, decision.boiler_command)
             for event in decision.events:
                 self._fire(event)
             self._record(snap, decision)
@@ -469,7 +448,7 @@ class ClimateControllerCoordinator:
         self._wakeup_unsub = async_track_point_in_utc_time(self.hass, _wake, when + timedelta(seconds=1))
 
     def _record(self, snap: Snapshot, decision: Decision) -> None:
-        if not (decision.split_commands or decision.boiler_command or decision.events):
+        if not (decision.split_commands or decision.events):
             return
         self.history.append(
             {
@@ -480,7 +459,6 @@ class ClimateControllerCoordinator:
                 "room_temps": snap.room_temps,
                 "paused": self.state.paused,
                 "split_commands": [c.__dict__ for c in decision.split_commands],
-                "boiler_command": decision.boiler_command.__dict__ if decision.boiler_command else None,
                 "events": [e.as_dict() for e in decision.events],
                 "suppressed": decision.suppressed,
             }

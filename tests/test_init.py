@@ -19,7 +19,7 @@ from custom_components.climate_controller.const import DOMAIN, EVENT_DECISION
 ENTRY_DATA = {
     "outdoor_sensor": "sensor.outdoor",
     "weather_entity": "weather.home",
-    "boiler_entity": "climate.boiler",
+    "boiler_entity": "climate.boiler",  # legacy key from 0.1: ignored
     "alarm_entity": "alarm_control_panel.home",
     "alarm_away_states": ["armed_away"],
     "balance_point": 2.0,
@@ -158,8 +158,9 @@ async def test_setup_creates_entities_and_starts_split(
     assert ("switch", "turn_on", {"entity_id": "switch.living_split"}) in devices.calls
     assert ("climate", "set_temperature", {"entity_id": "climate.living_split", "temperature": 22.0}) in devices.calls
     assert ("fan", "set_preset_mode", {"entity_id": "fan.living_split", "preset_mode": "auto"}) in devices.calls
-    # Never the climate entity to switch off, never the boiler to off.
+    # Never the climate entity to switch off, never any call to the boiler.
     assert not any(c[1] == "set_hvac_mode" and c[2].get("hvac_mode") == "off" for c in devices.calls)
+    assert not any(c[2].get("entity_id") == "climate.boiler" for c in devices.calls)
     state = hass.states.get(climate_id)
     assert state.state == "auto"
     assert state.attributes["active_source"] == "split"
@@ -261,8 +262,8 @@ async def test_diagnostics_and_logbook(
     assert diag["entry"]["data"]["alarm_entity"] == "**REDACTED**"
     assert diag["decision"]["rooms"]["r1"]["source"] == "split"
     assert diag["history"]
-    text = describe("boiler_deferred", {"to": "idle", "remaining_min": 18}, "fr")
-    assert text == "chaudière : passage en veille différé de 18 min, protection anti-court-cycle"
+    text = describe("room", {"reason": "schedule", "source": "boiler", "target": 20.0, "heating": False}, "fr")
+    assert text == "planning : chauffage laissé au thermostat de la chaudière"
     text = describe("override", {"split": "Salon gauche", "until": None, "temperature": 25.0}, "fr")
     assert text == "Salon gauche modifié hors de l'intégration (temperature → 25.0) : plus piloté jusqu'à ?"
 
@@ -359,3 +360,16 @@ async def test_changes_on_powered_off_split_are_not_overrides(
     hass.states.async_set("climate.living_split", "heat", {"temperature": 25.0}, context=Context())
     await hass.async_block_till_done()
     assert not entry.runtime_data.state.split_overrides
+
+
+async def test_retired_boiler_entities_are_removed(
+    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, subentries_data=_subentries(), title="Climate Controller")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create("binary_sensor", DOMAIN, f"{entry.entry_id}_r1_boiler_fault", config_entry=entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(old.entity_id) is None
+    assert registry.async_get_entity_id("climate", DOMAIN, f"{entry.entry_id}_r1_climate") is not None
