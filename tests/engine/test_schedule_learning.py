@@ -99,23 +99,28 @@ def test_state_roundtrip() -> None:
     assert restored.to_dict() == data
 
 
-def test_return_time_from_entity() -> None:
-    w = World()
-    w.alarm = True
-    w.step()
-    w.return_entity = w.now + timedelta(hours=10)
-    d = w.advance()
-    assert d.presence == Presence.AWAY_LONG
-    assert w.state.absence.return_source == "entity"
-
-
 def test_return_time_passed_resumes_schedule() -> None:
     w = World()
-    w.alarm = True
-    commands.set_return_time(w.state, w.now + timedelta(hours=2))
+    commands.start_absence(w.state, w.now, w.now + timedelta(hours=2))
     w.step()
     d = w.advance(minutes=121)
     assert d.presence == Presence.HOME
+    assert not w.state.absence.active
+    assert w.events("absence_end")
+    assert d.next_wakeup is None or d.next_wakeup > w.now
+
+
+def test_absence_wakes_up_at_return_time() -> None:
+    w = World()
+    when = w.now + timedelta(hours=2)
+    commands.start_absence(w.state, w.now, when)
+    assert w.step().next_wakeup <= when
+
+
+def test_past_return_time_means_unknown() -> None:
+    w = World()
+    commands.start_absence(w.state, w.now, w.now - timedelta(minutes=5))
+    assert w.step().presence == Presence.AWAY_UNKNOWN_RETURN
 
 
 def test_sensor_recovery_after_two_minutes() -> None:

@@ -10,9 +10,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntry
 
 from . import ClimateControllerConfigEntry
-from .const import CONF_ALARM, CONF_RETURN_ENTITY
+from .const import LEGACY_ALARM, LEGACY_RETURN_ENTITY
 
-TO_REDACT = {CONF_ALARM, CONF_RETURN_ENTITY}
+TO_REDACT = {LEGACY_ALARM, LEGACY_RETURN_ENTITY}
 
 
 def _jsonable(value: Any) -> Any:

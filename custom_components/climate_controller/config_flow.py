@@ -21,8 +21,6 @@ from .config_model import global_data, presets_of, schedules_raw
 from .const import (
     ADVANCED_KEYS,
     CONF_ABSENCE_TEMP,
-    CONF_ALARM,
-    CONF_ALARM_STATES,
     CONF_AREA,
     CONF_CLIMATE,
     CONF_DND_MIN,
@@ -34,7 +32,6 @@ from .const import (
     CONF_OVERRIDE_MIN,
     CONF_QUIET_END,
     CONF_QUIET_START,
-    CONF_RETURN_ENTITY,
     CONF_SCHEDULE,
     CONF_SPLIT_OFFSET,
     CONF_SPLITS,
@@ -43,7 +40,6 @@ from .const import (
     CONF_TEMP_STEP,
     CONF_WEATHER,
     CONF_WINDOWS,
-    DEFAULT_ALARM_STATES,
     DOMAIN,
     OPT_ADVANCED,
     OPT_DEFAULT_SCHEDULE,
@@ -57,7 +53,6 @@ from .const import (
 from .engine.models import Settings
 from .engine.schedule import ScheduleError, format_schedule, parse_schedule
 
-ALARM_STATE_OPTIONS = ["armed_away", "armed_vacation", "armed_custom_bypass", "armed_home", "armed_night"]
 _NEW = "__new__"
 _DEFAULTS = Settings()
 
@@ -101,26 +96,6 @@ def _global_schema(defaults: dict[str, Any]) -> vol.Schema:
     )
 
 
-def _absence_schema(defaults: dict[str, Any]) -> vol.Schema:
-    return vol.Schema(
-        {
-            vol.Optional(CONF_ALARM, description={"suggested_value": defaults.get(CONF_ALARM)}): _entity(
-                "alarm_control_panel"
-            ),
-            vol.Required(CONF_ALARM_STATES, default=defaults.get(CONF_ALARM_STATES, DEFAULT_ALARM_STATES)): (
-                selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=ALARM_STATE_OPTIONS, multiple=True, translation_key="alarm_states"
-                    )
-                )
-            ),
-            vol.Optional(CONF_RETURN_ENTITY, description={"suggested_value": defaults.get(CONF_RETURN_ENTITY)}): (
-                _entity(["datetime", "input_datetime"])
-            ),
-        }
-    )
-
-
 def _threshold_schema(defaults: dict[str, Any]) -> vol.Schema:
     return vol.Schema(
         {
@@ -138,7 +113,7 @@ def _threshold_schema(defaults: dict[str, Any]) -> vol.Schema:
 
 
 class ClimateControllerConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Initial setup: global entities, absence, thresholds."""
+    """Initial setup: global entities and thresholds."""
 
     VERSION = 1
 
@@ -169,21 +144,8 @@ class ClimateControllerConfigFlow(ConfigFlow, domain=DOMAIN):
             errors = _validate_entities(self.hass, user_input, {CONF_OUTDOOR_SENSOR: "sensor", CONF_WEATHER: "weather"})
             if not errors:
                 self._data.update(user_input)
-                return await self.async_step_absence()
-        return self.async_show_form(step_id="user", data_schema=_global_schema(user_input or {}), errors=errors)
-
-    async def async_step_absence(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Alarm and return time."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            domain = (user_input.get(CONF_RETURN_ENTITY) or "datetime.").split(".")[0]
-            errors = _validate_entities(
-                self.hass, user_input, {CONF_ALARM: "alarm_control_panel", CONF_RETURN_ENTITY: domain}
-            )
-            if not errors:
-                self._data.update(user_input)
                 return await self.async_step_thresholds()
-        return self.async_show_form(step_id="absence", data_schema=_absence_schema(user_input or {}), errors=errors)
+        return self.async_show_form(step_id="user", data_schema=_global_schema(user_input or {}), errors=errors)
 
     async def async_step_thresholds(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Balance point, summer threshold, frost protection."""
@@ -405,14 +367,11 @@ class ClimateControllerOptionsFlow(OptionsFlow):
                 {
                     CONF_OUTDOOR_SENSOR: "sensor",
                     CONF_WEATHER: "weather",
-                    CONF_ALARM: "alarm_control_panel",
                 },
             )
             if not errors:
                 return self._save(**{OPT_GLOBAL: user_input})
-        schema = (
-            _global_schema(current).extend(_absence_schema(current).schema).extend(_threshold_schema(current).schema)
-        )
+        schema = _global_schema(current).extend(_threshold_schema(current).schema)
         return self.async_show_form(step_id="global", data_schema=schema, errors=errors)
 
     async def async_step_presets(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

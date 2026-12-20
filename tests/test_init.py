@@ -9,6 +9,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import Context, HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 import pytest
@@ -20,7 +21,7 @@ ENTRY_DATA = {
     "outdoor_sensor": "sensor.outdoor",
     "weather_entity": "weather.home",
     "boiler_entity": "climate.boiler",  # legacy key from 0.1: ignored
-    "alarm_entity": "alarm_control_panel.home",
+    "alarm_entity": "alarm_control_panel.home",  # legacy key from 0.2: ignored
     "alarm_away_states": ["armed_away"],
     "balance_point": 2.0,
     "summer_threshold": 21.0,
@@ -230,9 +231,25 @@ async def test_services(hass: HomeAssistant, devices: FakeDevices, freezer: Froz
     await _past_grace(hass, freezer)
     registry = er.async_get(hass)
     climate_id = registry.async_get_entity_id("climate", DOMAIN, f"{entry.entry_id}_r1_climate")
-    await hass.services.async_call(DOMAIN, "set_return_time", {"duration": {"hours": 4}}, blocking=True)
     coordinator = entry.runtime_data
+    # Arming the alarm changes nothing: absences come from actions only.
+    hass.states.async_set("alarm_control_panel.home", "armed_away")
+    await hass.async_block_till_done()
+    assert not coordinator.state.absence.active
+    absence_id = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_absence")
+    await hass.services.async_call(DOMAIN, "set_absence", {}, blocking=True)
+    assert coordinator.state.absence.active and coordinator.state.absence.return_time is None
+    assert hass.states.get(absence_id).state == "on"
+    await hass.services.async_call(DOMAIN, "set_absence", {"duration": {"hours": 4}}, blocking=True)
     assert coordinator.state.absence.return_time is not None
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "set_absence", {"return_time": "2020-01-01 10:00:00"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "end_absence", {}, blocking=True)
+    assert not coordinator.state.absence.active
+    await hass.services.async_call(DOMAIN, "set_return_time", {"duration": {"hours": 2}}, blocking=True)
+    assert coordinator.state.absence.active
+    await hass.services.async_call("switch", "turn_off", {"entity_id": absence_id}, blocking=True)
+    assert not coordinator.state.absence.active
     await hass.services.async_call(
         DOMAIN, "set_dnd", {"entity_id": climate_id, "duration": {"minutes": 30}}, blocking=True
     )

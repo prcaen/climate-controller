@@ -181,8 +181,7 @@ def test_absence_short_below_balance_point() -> None:
     w = World()
     w.outdoor = 0.0
     w.temps["living"] = 15.0
-    w.alarm = True
-    commands.set_return_time(w.state, w.now + timedelta(hours=4))
+    commands.start_absence(w.state, w.now, w.now + timedelta(hours=4))
     d = w.step()
     assert d.presence == Presence.AWAY_SHORT
     assert d.rooms["living"].target == 16.0
@@ -194,9 +193,9 @@ def test_absence_short_below_balance_point() -> None:
 def test_absence_long_splits_preheat_before_return() -> None:
     w = World(now=local(0, 8))
     w.temps["living"] = 16.0
-    w.alarm = True
+    commands.start_absence(w.state, w.now, None)
     d = w.step()
-    commands.set_return_time(w.state, w.now + timedelta(hours=30))
+    commands.start_absence(w.state, w.now, w.now + timedelta(hours=30))
     d = w.advance()
     assert d.presence == Presence.AWAY_LONG
     assert d.rooms["living"].target == 16.0
@@ -215,30 +214,28 @@ def test_absence_long_below_balance_point_no_preheat_in_radiator_room() -> None:
     w.outdoor = 0.0
     w.temps["living"] = 16.0
     w.temps["office"] = 16.0
-    w.alarm = True
+    commands.start_absence(w.state, w.now, None)
     w.step()
-    commands.set_return_time(w.state, w.now + timedelta(hours=30))
+    commands.start_absence(w.state, w.now, w.now + timedelta(hours=30))
     d = w.advance()
     assert d.rooms["living"].next_preheat is None  # left to the boiler's thermostat
     assert d.rooms["living"].source == Source.BOILER
     assert d.rooms["office"].next_preheat is not None  # split-only room still preheats
 
 
-def test_disarm_before_return_goes_back_to_schedule() -> None:
+def test_end_absence_before_return_goes_back_to_schedule() -> None:
     w = World()
-    w.alarm = True
-    commands.set_return_time(w.state, w.now + timedelta(hours=6))
-    w.step()
-    w.alarm = False
+    commands.start_absence(w.state, w.now, w.now + timedelta(hours=6))
+    assert w.step().presence == Presence.AWAY_SHORT
+    assert commands.end_absence(w.state, w.now)
     d = w.advance(minutes=1)
     assert d.presence == Presence.HOME
     assert d.rooms["living"].reason == Reason.SCHEDULE
-    assert w.events("absence_end")[0].params["early"]
 
 
 def test_unknown_return_becomes_long_after_8h() -> None:
     w = World()
-    w.alarm = True
+    commands.start_absence(w.state, w.now, None)
     assert w.step().presence == Presence.AWAY_UNKNOWN_RETURN
     w.advance(minutes=8 * 60)
     assert w.last.presence == Presence.AWAY_LONG

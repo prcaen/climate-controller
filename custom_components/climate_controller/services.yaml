@@ -1,3 +1,14 @@
+set_absence:
+  fields:
+    return_time:
+      selector:
+        datetime:
+    duration:
+      selector:
+        duration:
+
+end_absence:
+
 set_return_time:
   fields:
     return_time:

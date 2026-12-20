@@ -78,41 +78,21 @@ def update_strategy(cfg: EngineConfig, state: EngineState, outdoor: float | None
 
 
 def update_absence(cfg: EngineConfig, state: EngineState, snap: Snapshot, events: list[LogEvent]) -> Presence:
-    """Alarm armed -> absent; the return time comes from an action or an entity."""
+    """Absence set by the user's automation (actions or entities); it ends by itself at the return time."""
     now = snap.now
     ab = state.absence
-    long_h = timedelta(hours=cfg.settings.long_absence_h)
-    if snap.alarm_armed and not ab.active:
-        ab.active = True
-        ab.armed_at = now
-        if ab.return_time is not None and ab.return_time <= now:
-            ab.return_time = None
-            ab.return_source = None
-        events.append(LogEvent("absence_start", None, {"return_time": _iso(ab.return_time)}))
-    elif snap.alarm_armed is False and ab.active:
-        early = ab.return_time is not None and now < ab.return_time
-        events.append(LogEvent("absence_end", None, {"early": early}))
+    if not ab.active:
+        return Presence.HOME
+    if ab.return_time is not None and now >= ab.return_time:
+        events.append(LogEvent("absence_end", None, {"early": False}))
         ab.active = False
         ab.armed_at = None
         ab.return_time = None
         ab.return_source = None
-    if not ab.active:
         return Presence.HOME
-    entity_time = snap.return_time_entity
-    if (
-        entity_time is not None
-        and ab.armed_at is not None
-        and entity_time > ab.armed_at
-        and entity_time != ab.return_time
-        and (ab.return_source != "action" or ab.return_time is None)
-    ):
-        ab.return_time = entity_time
-        ab.return_source = "entity"
-        events.append(LogEvent("return_time_set", None, {"return_time": _iso(entity_time)}))
+    long_h = timedelta(hours=cfg.settings.long_absence_h)
     armed_at = ab.armed_at or now
     if ab.return_time is not None:
-        if now >= ab.return_time:
-            return Presence.HOME
         return Presence.AWAY_SHORT if ab.return_time - armed_at < long_h else Presence.AWAY_LONG
     return Presence.AWAY_UNKNOWN_RETURN if now - armed_at < long_h else Presence.AWAY_LONG
 
@@ -588,6 +568,11 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
     for room in state.rooms.values():
         if room.dnd_until:
             wakeups.append(room.dnd_until)
+    ab = state.absence
+    if ab.active and ab.return_time is not None:
+        wakeups.append(ab.return_time)
+    elif ab.active and ab.armed_at is not None:
+        wakeups.append(ab.armed_at + timedelta(hours=cfg.settings.long_absence_h))
     future = [w for w in wakeups if w > now]
     return Decision(
         state=state,

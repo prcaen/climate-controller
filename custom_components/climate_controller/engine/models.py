@@ -30,7 +30,7 @@ class Source(StrEnum):
 
 
 class Presence(StrEnum):
-    """Household presence, from the alarm."""
+    """Household presence, as set by the user's absence automation."""
 
     HOME = "home"
     AWAY_SHORT = "away_short"
@@ -246,8 +246,6 @@ class Snapshot:
     outdoor_weather: float | None = None
     room_temps: dict[str, float | None] = field(default_factory=dict)
     windows: dict[str, bool | None] = field(default_factory=dict)
-    alarm_armed: bool | None = False
-    return_time_entity: datetime | None = None
     splits: dict[str, SplitState] = field(default_factory=dict)
     startup_grace: bool = False
     # Hourly outdoor forecast (time, °C), from the weather entity.
@@ -423,7 +421,7 @@ class SplitRuntime:
 
 @dataclass
 class AbsenceState:
-    """Alarm-driven absence."""
+    """Absence started by an action (the alarm is not read)."""
 
     active: bool = False
     armed_at: datetime | None = None

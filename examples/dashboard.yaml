@@ -35,6 +35,10 @@ views:
           - type: tile
             entity: datetime.climate_controller_heure_de_retour
           - type: tile
+            entity: switch.climate_controller_absence
+            features:
+              - type: toggle
+          - type: tile
             entity: switch.climate_controller_pause
             features:
               - type: toggle
@@ -140,3 +144,44 @@ views:
               - entity: climate.salon
               - entity: climate.chambre
               - entity: sensor.climate_controller_temperature_exterieure
+
+  # ----------------------------------------------------------------------
+  # Absence: opened by the notification sent when the alarm is armed
+  # (examples/absence/climate_absence.yaml). URL: /<dashboard>/absence
+  # ----------------------------------------------------------------------
+  - title: Absence
+    path: absence
+    icon: mdi:home-export-outline
+    type: sections
+    max_columns: 1
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Quand rentrez-vous ?
+            icon: mdi:home-clock
+          - type: entities
+            entities:
+              - entity: input_datetime.climate_return
+                name: Date et heure de retour
+          - type: tile
+            entity: script.climate_absence_apply
+            name: Valider
+            icon: mdi:check
+            tap_action:
+              action: perform-action
+              perform_action: script.climate_absence_apply
+          - type: tile
+            entity: script.climate_absence_cancel
+            name: Annuler l'absence
+            icon: mdi:home
+            tap_action:
+              action: perform-action
+              perform_action: script.climate_absence_cancel
+          - type: tile
+            entity: sensor.climate_controller_presence
+          - type: tile
+            entity: datetime.climate_controller_heure_de_retour
+          - type: tile
+            entity: input_boolean.climate_boiler_away
+            name: Chaudière en absence

@@ -37,14 +37,10 @@ from homeassistant.util import dt as dt_util
 from .actuator import Actuator
 from .config_model import build_engine_config, global_data
 from .const import (
-    CONF_ALARM,
-    CONF_ALARM_STATES,
     CONF_OUTDOOR_SENSOR,
-    CONF_RETURN_ENTITY,
     CONF_WEATHER,
     DEBOUNCE_S,
     DECISION_BUFFER,
-    DEFAULT_ALARM_STATES,
     DOMAIN,
     EVENT_DECISION,
     STARTUP_GRACE_MIN,
@@ -208,7 +204,7 @@ class ClimateControllerCoordinator:
     def _tracked_entities(self) -> list[str]:
         cfg = self.config
         ids: set[str] = set(self._entity_by_split)
-        for key in (CONF_OUTDOOR_SENSOR, CONF_WEATHER, CONF_ALARM, CONF_RETURN_ENTITY):
+        for key in (CONF_OUTDOOR_SENSOR, CONF_WEATHER):
             if self.data.get(key):
                 ids.add(self.data[key])
         for room in cfg.rooms.values():
@@ -339,14 +335,6 @@ class ClimateControllerCoordinator:
         get = hass.states.get
         outdoor = _float(get(data[CONF_OUTDOOR_SENSOR])) if data.get(CONF_OUTDOOR_SENSOR) else None
         weather = _attr_float(get(data[CONF_WEATHER]), "temperature") if data.get(CONF_WEATHER) else None
-        alarm: bool | None = False
-        if data.get(CONF_ALARM):
-            st = get(data[CONF_ALARM])
-            if st is None or st.state in _BAD:
-                alarm = None
-            else:
-                alarm = st.state in (data.get(CONF_ALARM_STATES) or DEFAULT_ALARM_STATES)
-        return_time = self._read_return_entity()
         splits: dict[str, SplitState] = {}
         for split in cfg.splits.values():
             sw, cl = get(split.switch_entity), get(split.climate_entity)
@@ -382,8 +370,6 @@ class ClimateControllerCoordinator:
             outdoor_weather=weather,
             room_temps=temps,
             windows=windows,
-            alarm_armed=alarm,
-            return_time_entity=return_time,
             splits=splits,
             startup_grace=self._in_grace(),
             outdoor_forecast=self.forecast,
@@ -394,24 +380,6 @@ class ClimateControllerCoordinator:
         if fan is None or self.state.fan_preset not in (fan.attributes.get("preset_modes") or []):
             return None
         return fan.attributes.get("preset_mode")
-
-    def _read_return_entity(self) -> datetime | None:
-        entity_id = self.data.get(CONF_RETURN_ENTITY)
-        if not entity_id:
-            return None
-        st = self.hass.states.get(entity_id)
-        if st is None or st.state in _BAD:
-            return None
-        if entity_id.startswith("input_datetime."):
-            ts = st.attributes.get("timestamp")
-            if ts is not None and st.attributes.get("has_date") and st.attributes.get("has_time"):
-                return dt_util.as_utc(dt_util.utc_from_timestamp(float(ts)))
-            parsed_local = dt_util.parse_datetime(st.state)
-            if parsed_local is None:
-                return None
-            return dt_util.as_utc(parsed_local.replace(tzinfo=dt_util.get_default_time_zone()))
-        parsed = dt_util.parse_datetime(st.state)
-        return dt_util.as_utc(parsed) if parsed else None
 
     # ------------------------------------------------------------------
     # evaluation
@@ -560,10 +528,21 @@ class ClimateControllerCoordinator:
         self._fire(LogEvent("override_cleared", room_id, {}))
         self._changed()
 
-    def set_return_time(self, when: datetime | None) -> None:
-        """Expected return time."""
-        commands.set_return_time(self.state, when)
-        self._fire(LogEvent("return_time_set", None, {"return_time": when.isoformat() if when else None}))
+    def set_absence(self, return_time: datetime | None) -> None:
+        """Start an absence (or change its return time). None = return time unknown."""
+        now = dt_util.utcnow()
+        started = commands.start_absence(self.state, now, return_time)
+        when = self.state.absence.return_time
+        params = {"return_time": when.isoformat() if when else None}
+        self._fire(LogEvent("absence_start" if started else "return_time_set", None, params))
+        self._changed()
+
+    def end_absence(self) -> None:
+        """Back home now: the schedule takes over again."""
+        ab = self.state.absence
+        early = ab.return_time is not None and dt_util.utcnow() < ab.return_time
+        if commands.end_absence(self.state, dt_util.utcnow()):
+            self._fire(LogEvent("absence_end", None, {"early": early}))
         self._changed()
 
     def reset_learning(self, room_id: str, source: Source | None) -> None:

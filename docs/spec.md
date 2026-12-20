@@ -12,7 +12,7 @@ Climate Controller est une intégration custom Home Assistant (domaine `climate_
 
 - Expose une entité `climate` virtuelle par pièce, qui devient le seul point de pilotage pour l’utilisateur.
 - Décide pour chaque pièce si ses splits chauffent ou s’effacent devant les radiateurs (source `split` ou `boiler`), selon la température extérieure, le planning, l’absence et l’état des splits.
-- Applique un planning jour/nuit avec presets, gère l’absence liée à l’alarme et anticipe la chauffe par un préchauffage appris.
+- Applique un planning jour/nuit avec presets, gère l’absence déclarée par une automatisation de l’utilisateur (l’alarme n’est pas lue) et anticipe la chauffe par un préchauffage appris.
 - Coordonne les splits d’un même groupe extérieur (multi-split) : un seul mode chaud ou froid par compresseur.
 - Arrête les splits défaillants ; dans une pièce à radiateurs, la chaudière prend alors le relais d’elle-même.
 - Applique les sécurités : fenêtres, cycles minimaux, hors gel, overrides manuels, capteurs indisponibles.
@@ -68,7 +68,7 @@ Tout se configure dans l’interface : un config flow crée l’instance avec le
 ### Config flow initial (une instance)
 
 1. **Global** : nom de l’installation, sonde de température extérieure (`sensor`), entité météo de secours (`weather`). Aucune entité chaudière.
-2. **Absence** : entité alarme (`alarm_control_panel`), états considérés comme « armé absent » (par défaut `armed_away`), entité datetime ou input\_datetime optionnelle d’où lire l’heure de retour (sinon fournie par l’action set\_return\_time).
+2. **Absence** : rien à configurer. L’intégration ne lit pas l’alarme ; l’absence est déclarée par les actions `set_absence` / `end_absence`, l’interrupteur ou l’entité d’heure de retour de l’intégration (décision du 20/12/2026).
 3. **Seuils** : seuil PAC/chaudière, seuil mode été, température hors gel.
 
 La validation vérifie que les entités existent et ont le bon domaine. Une seule instance est autorisée par défaut.
@@ -187,7 +187,7 @@ Chaque pièce est réévaluée toutes les 60 s et à chaque changement d’état
 
 ### Cycle d’évaluation
 
-1. **Collecte** : températures (pièce, extérieur), fenêtres, alarme, heure de retour, état des splits, timers en cours (override, DND, cycles, défaillance).
+1. **Collecte** : températures (pièce, extérieur), fenêtres, absence déclarée et heure de retour, état des splits, timers en cours (override, DND, cycles, défaillance).
 2. **Intention par pièce** : application des règles par priorité, résultat = consigne cible + mode demandé (`heat`, `off`, `hands_off`) + raison.
 3. **Arbitrage global** : choix de la source par pièce (splits ou effacement devant les radiateurs), verrou de mode par groupe compresseur.
 4. **Contraintes** : cycles minimaux, hystérésis, délais de fenêtre. Une action bloquée est reportée, pas abandonnée.
@@ -202,7 +202,7 @@ Chaque pièce est réévaluée toutes les 60 s et à chaque changement d’état
 4. **Mode été** (extérieur au-dessus de 21 °C) : aucune chauffe. Une clim lancée à la main dans une pièce est conservée ; l’intégration lui applique alors les sécurités (fenêtre, cycles, verrou de mode), sans planning pour l’instant ni arrêt à la fin d’un override.
 5. **Ne pas déranger** : l’intégration ne touche plus aux splits de la pièce. Si la pièce a des radiateurs, ils continuent sur le thermostat de la chaudière ; sinon la pièce n’est plus chauffée par l’intégration (hors gel excepté).
 6. **Override manuel** : un changement fait hors de l’intégration sur un équipement de la pièce est respecté pendant la durée configurée. L’équipement concerné n’est plus commandé ; la pièce reste suivie pour le hors gel et le journal.
-7. **Absence** : courte (moins de 8 h), consigne réduite 16 °C partout, splits autorisés seulement si la stratégie est PAC (sauf pièces à split seul). Longue (8 h ou plus), consigne réduite, puis les splits anticipent la remise en température pour l’heure de retour, quand ils sont la source de la pièce. La chaudière, elle, suit son propre thermostat (à régler par l’utilisateur ou ses automatisations). Le désarmement de l’alarme avant l’heure prévue rend la main au planning immédiatement.
+7. **Absence** : courte (moins de 8 h), consigne réduite 16 °C partout, splits autorisés seulement si la stratégie est PAC (sauf pièces à split seul). Longue (8 h ou plus), consigne réduite, puis les splits anticipent la remise en température pour l’heure de retour, quand ils sont la source de la pièce. La chaudière, elle, suit son propre thermostat (à régler par l’utilisateur ou ses automatisations, voir `examples/absence/`). `end_absence` avant l’heure prévue rend la main au planning immédiatement.
 8. **Préchauffage** : si la prochaine plage plus chaude (ou l’heure de retour) commence dans un délai inférieur ou égal au temps de chauffe prédit, la consigne de cette plage s’applique dès maintenant.
 9. **Planning** : consigne du preset de la plage courante.
 
@@ -324,13 +324,14 @@ Ces commandes passent par l’intégration et ne sont donc pas des overrides.
 
 ### Absence
 
-1. L’alarme passe dans un état « armé absent » : présence = `away_unknown_return`, consigne réduite 16 °C partout, règles d’absence courte.
-2. Une notification n’est pas envoyée par l’intégration : l’heure de retour est demandée par l’automatisation existante de l’utilisateur, qui la transmet par l’action `climate_controller.set_return_time`, ou que l’intégration lit dans une entité `datetime` / `input_datetime` désignée en configuration.
-3. L’heure de retour est enregistrée dans `datetime.climate_controller_return_time`, modifiable ensuite à la main ou par l’action `set_return_time`.
-4. Absence de moins de 8 h : `away_short`. Consigne 16 °C, splits conservés si la stratégie est PAC (ou si la pièce n’a que des splits). Préchauffage avant le retour avec les splits.
-5. Absence de 8 h ou plus : `away_long`. Consigne 16 °C, puis remise en température anticipée par les splits pour l’heure de retour, selon le temps de chauffe appris, quand les splits sont la source de la pièce (pas sous le seuil dans une pièce à radiateurs).
-6. Désarmement de l’alarme, avant l’heure prévue : retour immédiat au planning.
-7. Heure de retour dépassée sans désarmement : le planning reprend à l’heure prévue, l’alarme reste maîtresse des équipements de sécurité.
+> **Décision du 20/12/2026** : l’intégration ne prend plus l’alarme en compte. Armer l’alarme ne change rien au chauffage : le planning continue comme si quelqu’un était là. L’absence est gérée par une automatisation séparée de l’utilisateur (exemple : `examples/absence/climate_absence.yaml`).
+
+1. L’absence démarre seulement quand on la déclare : action `climate_controller.set_absence` (heure de retour `return_time`, ou `duration`, ou rien = retour inconnu), interrupteur `switch.climate_controller_absence`, ou saisie de `datetime.climate_controller_return_time`. `set_return_time` reste accepté (même effet que `set_absence` avec une heure). Une heure de retour passée est refusée.
+2. Absence de moins de 8 h : `away_short`. Consigne 16 °C, splits conservés si la stratégie est PAC (ou si la pièce n’a que des splits). Préchauffage avant le retour avec les splits.
+3. Absence de 8 h ou plus : `away_long`. Consigne 16 °C, puis remise en température anticipée par les splits pour l’heure de retour, selon le temps de chauffe appris, quand les splits sont la source de la pièce (pas sous le seuil dans une pièce à radiateurs).
+4. Retour inconnu : règles d’absence courte, puis longue au bout de 8 h, sans remise en température anticipée ; l’absence dure jusqu’à `end_absence`.
+5. À l’heure de retour, l’absence se termine d’elle-même et le planning reprend. `end_absence` (ou l’interrupteur) y met fin plus tôt.
+6. Automatisation d’exemple : à l’armement de l’alarme, notification mobile avec une action « Heure de retour » qui ouvre la vue `absence` du tableau de bord (date et heure, Valider, Annuler). Valider appelle `set_absence` et met le thermostat de la chaudière en preset `away` ; il repasse sur son planning 2 h (réglable) avant le retour pour que la maison soit chaude à temps. Désarmement anticipé ou Annuler : `end_absence` et chaudière sur son planning.
 
 ### Ne pas déranger (DND)
 
@@ -493,7 +494,7 @@ custom_components/climate_controller/
   config_flow.py       config flow, sous-entrées pièce et groupe, options flow
   coordinator.py       écoute des états, tick, instantané, boucle de décision
   actuator.py          appels de service idempotents avec Context propre
-  absence.py           alarme, heure de retour (action ou entité lue)
+  absence.py           absence déclarée par action, heure de retour
   overrides.py         détection par Context, échéances
   storage.py           Store versionné, migrations, sauvegarde différée
   logbook.py           description des événements de décision
@@ -541,8 +542,8 @@ Le moteur de décision est du Python pur, sans dépendance à HA, ce qui permet 
 | Split en marche 30 min sans que la pièce gagne 0,2 °C | Défaillance, splits arrêtés, pièce laissée aux radiateurs, réessai 2 h plus tard |
 | Télécommande change la consigne d’un split | Override : split non commandé pendant la durée configurée |
 | DND 2 h sur une pièce split + radiateurs | Aucune commande aux splits, pièce laissée aux radiateurs, fin automatique |
-| Alarme armée, retour dans 4 h, extérieur 0 °C | `away_short`, 16 °C, splits arrêtés dans les pièces à radiateurs |
-| Alarme armée, retour dans 30 h | `away_long`, splits relancés avant le retour selon l’apprentissage (au-dessus du seuil) |
+| Absence déclarée, retour dans 4 h, extérieur 0 °C | `away_short`, 16 °C, splits arrêtés dans les pièces à radiateurs |
+| Absence déclarée, retour dans 30 h | `away_long`, splits relancés avant le retour selon l’apprentissage (au-dessus du seuil) |
 | Désarmement 3 h avant l’heure prévue | Retour immédiat au planning |
 | Clim lancée à la main pendant qu’un split du groupe chauffe | Clim respectée, splits du groupe pilotés en chauffe arrêtés, entrée au journal |
 | Extérieur 23 °C | Aucune chauffe, aucune clim lancée |

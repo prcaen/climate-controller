@@ -9,15 +9,6 @@
           "weather_entity": "Entité météo de secours"
         }
       },
-      "absence": {
-        "title": "Absence",
-        "description": "L'alarme pilote les absences. L'heure de retour vient de l'action set_return_time ou de l'entité ci-dessous.",
-        "data": {
-          "alarm_entity": "Alarme",
-          "alarm_away_states": "États considérés comme « absent »",
-          "return_time_entity": "Entité d'heure de retour (datetime / input_datetime)"
-        }
-      },
       "thresholds": {
         "title": "Seuils",
         "data": {
@@ -181,9 +172,6 @@
         "data": {
           "outdoor_sensor": "Sonde de température extérieure",
           "weather_entity": "Entité météo de secours",
-          "alarm_entity": "Alarme",
-          "alarm_away_states": "États considérés comme « absent »",
-          "return_time_entity": "Entité d'heure de retour (datetime / input_datetime)",
           "balance_point": "Seuil PAC / chaudière",
           "summer_threshold": "Seuil mode été",
           "frost_temp": "Hors gel"
@@ -243,15 +231,6 @@
     }
   },
   "selector": {
-    "alarm_states": {
-      "options": {
-        "armed_away": "Armé absent",
-        "armed_vacation": "Armé vacances",
-        "armed_custom_bypass": "Armé personnalisé",
-        "armed_home": "Armé présent",
-        "armed_night": "Armé nuit"
-      }
-    },
     "forced_mode": {
       "options": {
         "auto": "Automatique",
@@ -353,6 +332,9 @@
       },
       "pause": {
         "name": "Pause"
+      },
+      "absence": {
+        "name": "Absence"
       }
     },
     "number": {
@@ -377,6 +359,9 @@
     }
   },
   "exceptions": {
+    "return_time_past": {
+      "message": "L'heure de retour doit être dans le futur"
+    },
     "not_loaded": {
       "message": "Climate Controller n'est pas chargé"
     },
@@ -385,9 +370,27 @@
     }
   },
   "services": {
+    "set_absence": {
+      "name": "Définir une absence",
+      "description": "Démarre une absence ou change son heure de retour. Sans heure, le retour est inconnu.",
+      "fields": {
+        "return_time": {
+          "name": "Heure de retour",
+          "description": "Date et heure."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Ou une durée à partir de maintenant."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "Fin d'absence",
+      "description": "Retour maintenant : le planning reprend."
+    },
     "set_return_time": {
       "name": "Fixer l'heure de retour",
-      "description": "Heure de retour prévue pendant une absence.",
+      "description": "Comme set_absence avec une heure de retour (gardé pour compatibilité).",
       "fields": {
         "return_time": {
           "name": "Heure de retour",

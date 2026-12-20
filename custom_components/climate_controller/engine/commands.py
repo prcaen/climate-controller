@@ -79,10 +79,30 @@ def clear_override(cfg: EngineConfig, state: EngineState, room_id: str) -> None:
         room.manual_slot_key = None
 
 
-def set_return_time(state: EngineState, when: datetime | None, source: str = "action") -> None:
-    """Expected return time (from the user's automation or the datetime entity)."""
-    state.absence.return_time = when
-    state.absence.return_source = source if when else None
+def start_absence(state: EngineState, now: datetime, return_time: datetime | None, source: str = "action") -> bool:
+    """Start an absence, or change its return time. True when it was not running yet."""
+    ab = state.absence
+    started = not ab.active
+    if started:
+        ab.active = True
+        ab.armed_at = now
+    if return_time is not None and return_time <= now:
+        return_time = None
+    ab.return_time = return_time
+    ab.return_source = source if return_time else None
+    return started
+
+
+def end_absence(state: EngineState, now: datetime) -> bool:
+    """Back home now. True when an absence was running, and whether it ended early is in the log."""
+    ab = state.absence
+    if not ab.active:
+        return False
+    ab.active = False
+    ab.armed_at = None
+    ab.return_time = None
+    ab.return_source = None
+    return True
 
 
 def reset_learning(state: EngineState, room_id: str, source: Source | None = None) -> None:
