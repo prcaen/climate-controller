@@ -92,6 +92,7 @@ ADVANCED_KEYS: Final = (
     "share_margin",
     "fault_retry_min",
     "target_tolerance",
+    "stop_above_target",
     "preheat_margin",
     "preheat_max_split_h",
 )

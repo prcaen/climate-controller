@@ -66,6 +66,10 @@ T = {
     ),
     "fault_retry_min": ("Retry delay after a fault", "Délai de réessai après défaillance"),
     "target_tolerance": ("Target tolerance", "Tolérance consigne atteinte"),
+    "stop_above_target": (
+        "Heating stops this much above the target",
+        "La chauffe s'arrête à cet écart au-dessus de la consigne",
+    ),
     "preheat_margin": ("Preheat safety margin (ratio)", "Marge de préchauffage (ratio)"),
     "preheat_max_split_h": ("Max preheat with a split", "Préchauffage max avec un split"),
     "presets": ("Presets (one 'name: temperature' per line)", "Presets (un « nom: température » par ligne)"),
@@ -94,6 +98,7 @@ ADV = (
     "share_margin",
     "fault_retry_min",
     "target_tolerance",
+    "stop_above_target",
     "preheat_margin",
     "preheat_max_split_h",
 )

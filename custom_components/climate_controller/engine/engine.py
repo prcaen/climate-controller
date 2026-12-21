@@ -345,9 +345,10 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         elif intent.safety:
             room.demand = True
         elif temp is not None:
-            if temp < target - s.target_tolerance:
+            stop_at = target + s.stop_above_target
+            if temp < stop_at - s.target_tolerance:
                 room.demand = True
-            elif temp >= target:
+            elif temp >= stop_at:
                 room.demand = False
 
     # ---- compressor sharing -------------------------------------------
@@ -377,7 +378,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                 or temp is None
                 or intent.frost
                 or intent.safety
-                or temp > intent.target - s.share_margin
+                or temp > intent.target + s.stop_above_target - s.share_margin
             ):
                 continue
             if any(cfg.splits[sid].group_id in running_groups for sid in room_cfg.split_ids):

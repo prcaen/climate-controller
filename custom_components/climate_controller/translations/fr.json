@@ -228,6 +228,7 @@
           "share_margin": "Compresseur partagé : démarrer à cet écart de la consigne (0 = désactivé)",
           "fault_retry_min": "Délai de réessai après défaillance",
           "target_tolerance": "Tolérance consigne atteinte",
+          "stop_above_target": "La chauffe s'arrête à cet écart au-dessus de la consigne",
           "preheat_margin": "Marge de préchauffage (ratio)",
           "preheat_max_split_h": "Préchauffage max avec un split"
         }
