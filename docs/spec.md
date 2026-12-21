@@ -130,7 +130,8 @@ Ces exemples imposent que les presets soient libres (pas seulement jour/nuit) et
 | Hausse minimale par période | `fault_min_rise` | 0,2 °C |
 | Compresseur partagé : écart à la consigne pour démarrer (0 = désactivé) | `share_margin` | 0,1 °C |
 | Délai de réessai après défaillance | `fault_retry_min` | 120 min |
-| Tolérance consigne atteinte | `target_tolerance` | 0,3 °C |
+| Tolérance consigne atteinte (largeur de la plage) | `target_tolerance` | 0,3 °C |
+| Arrêt de la chauffe au-dessus de la consigne | `stop_above_target` | 0,3 °C |
 | Pas de réévaluation | `tick_s` | 60 s |
 
 ## Entités et actions exposées
@@ -208,13 +209,13 @@ Chaque pièce est réévaluée toutes les 60 s et à chaque changement d’état
 
 ### Règles transverses
 
-- **Hystérésis de régulation** : une pièce est en demande si sa température est inférieure à la consigne moins 0,3 °C, et cesse de l’être quand elle atteint la consigne.
+- **Hystérésis de régulation** : la chauffe s’arrête quand la pièce atteint la consigne plus 0,3 °C (`stop_above_target`), et reprend quand elle repasse 0,3 °C (`target_tolerance`) sous ce point d’arrêt. Avec 20 °C : arrêt à 20,3 °C, reprise sous 20,0 °C (décidé le 21/12/2026 ; avant : 19,7 à 20,0 °C).
 - **Cycles minimaux** : un équipement démarré par l’intégration reste en marche au moins 30 min, et un équipement arrêté reste arrêté au moins 30 min, sauf hors gel (démarrage) et fenêtre (arrêt), qui passent outre.
 - **Consigne envoyée au split** : la consigne de la pièce plus un offset de 2 °C (paramétrable, surchargeable par pièce), car la sonde interne du split ne mesure pas la température réelle de la pièce. Exemple : pièce à 20 °C, split réglé à 22 °C. L’intégration régule sur la sonde de la pièce par marche/arrêt ; l’offset évite que le split se coupe de lui-même avant que la pièce soit à consigne. En climatisation, aucun offset n’est appliqué.
 - **Idempotence** : aucun appel de service si l’état demandé est déjà en place, pour ne pas user les équipements ni polluer le journal.
 - **Arrondi de la consigne des splits** : la consigne envoyée est arrondie au pas accepté par l’unité (attribut `target_temp_step`, ou pas réglé sur le split, 0,5 °C par défaut), vers le haut en chauffage, puis bornée à ses `min_temp` / `max_temp`. La comparaison avec l’état réel et la détection d’override se font sur cette valeur arrondie.
 - **Appels de service bornés** : un appel aux équipements sans réponse en 15 s est abandonné et noté au journal ; les splits sont commandés en parallèle, si bien qu’une unité lente ne retarde pas les autres pièces.
-- **Compresseur partagé** : quand le compresseur d’un groupe tourne déjà (ou démarre) pour une pièce, une autre pièce du même groupe dont la source est le split et qui est à moins de 0,1 °C (`share_margin`) sous sa consigne démarre maintenant au lieu de démarrer seule un peu plus tard. Le verrou de mode, la plage silence, le DND, les fenêtres et les overrides s’appliquent comme d’habitude.
+- **Compresseur partagé** : quand le compresseur d’un groupe tourne déjà (ou démarre) pour une pièce, une autre pièce du même groupe dont la source est le split et qui est à au moins 0,1 °C (`share_margin`) sous son point d’arrêt (consigne + 0,3 °C) démarre maintenant au lieu de démarrer seule un peu plus tard. Le verrou de mode, la plage silence, le DND, les fenêtres et les overrides s’appliquent comme d’habitude.
 
 ### Pause globale
 

@@ -532,6 +532,7 @@ class ClimateControllerOptionsFlow(OptionsFlow):
             "share_margin": (0, 1, 0.1, "°C"),
             "fault_retry_min": (10, 1440, 5, "min"),
             "target_tolerance": (0, 2, 0.1, "°C"),
+            "stop_above_target": (0, 1, 0.1, "°C"),
             "preheat_margin": (0, 1, 0.05, None),
             "preheat_max_split_h": (0.5, 12, 0.5, "h"),
         }

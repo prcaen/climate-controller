@@ -16,7 +16,7 @@ from custom_components.climate_controller.engine.models import (
     Strategy,
 )
 
-from .helpers import World, local
+from .helpers import World, local, make_config
 
 
 def test_heat_pump_strategy_split_heats() -> None:
@@ -82,7 +82,7 @@ def test_min_cycle_hold_on_stop() -> None:
     w = World()
     w.temps["living"] = 18.0
     w.step()
-    w.temps["living"] = 20.1
+    w.temps["living"] = 20.4
     d = w.advance(minutes=10)
     assert w.on("s_living")
     assert d.rooms["living"].reason == Reason.MIN_CYCLE_HOLD
@@ -430,7 +430,7 @@ def test_integer_step_split_gets_no_repeated_command() -> None:
 def test_compressor_sharing_starts_close_room_now() -> None:
     w = World()
     w.temps["living"] = 18.0  # in demand: starts the north compressor
-    w.temps["bedroom"] = 19.85  # within the hysteresis band, not in demand on its own
+    w.temps["bedroom"] = 20.15  # within the hysteresis band, not in demand on its own
     w.step()
     assert w.on("s_living")
     assert w.on("s_bed")
@@ -438,7 +438,7 @@ def test_compressor_sharing_starts_close_room_now() -> None:
     # Office is on another compressor: not started.
     w2 = World()
     w2.temps["living"] = 18.0
-    w2.temps["office"] = 19.85
+    w2.temps["office"] = 20.15
     w2.step()
     assert not w2.on("s_office")
 
@@ -454,7 +454,7 @@ def test_compressor_sharing_respects_quiet_hours_and_dnd() -> None:
     w2 = World()
     commands.set_dnd(w2.state, "bedroom", w2.now, 60)
     w2.temps["living"] = 18.0
-    w2.temps["bedroom"] = 19.85
+    w2.temps["bedroom"] = 20.15
     w2.step()
     assert not w2.on("s_bed")
 
@@ -476,3 +476,26 @@ def test_preheat_uses_forecast() -> None:
     w2.forecast = tuple((local(0, h), -4.0) for h in range(0, 9))
     cold = w2.step().rooms["office"].next_preheat
     assert warm is not None and cold is not None and cold < warm
+
+
+def test_heating_stops_above_target_and_restarts_at_target() -> None:
+    w = World()
+    w.temps["office"] = 19.9
+    d = w.step()
+    assert d.rooms["office"].demand  # below 20.0: heats
+    w.temps["office"] = 20.2
+    assert w.advance(minutes=31).rooms["office"].demand  # still under 20.3
+    w.temps["office"] = 20.3
+    assert not w.advance().rooms["office"].demand
+    w.temps["office"] = 20.05
+    assert not w.advance().rooms["office"].demand  # band 20.0-20.3
+    w.temps["office"] = 19.95
+    assert w.advance().rooms["office"].demand
+
+
+def test_stop_above_target_zero_gives_previous_band() -> None:
+    w = World(make_config(stop_above_target=0.0))
+    w.temps["office"] = 19.75
+    assert not w.step().rooms["office"].demand
+    w.temps["office"] = 19.65
+    assert w.advance().rooms["office"].demand
