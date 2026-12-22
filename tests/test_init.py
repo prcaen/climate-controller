@@ -362,13 +362,14 @@ async def test_changes_on_powered_off_split_are_not_overrides(
     assert not entry.runtime_data.state.split_overrides
 
 
-async def test_retired_boiler_entities_are_removed(
-    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory
+@pytest.mark.parametrize("suffix", ["boiler_fault", "split_fault"])
+async def test_retired_entities_are_removed(
+    hass: HomeAssistant, devices: FakeDevices, freezer: FrozenDateTimeFactory, suffix: str
 ) -> None:
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, subentries_data=_subentries(), title="Climate Controller")
     entry.add_to_hass(hass)
     registry = er.async_get(hass)
-    old = registry.async_get_or_create("binary_sensor", DOMAIN, f"{entry.entry_id}_r1_boiler_fault", config_entry=entry)
+    old = registry.async_get_or_create("binary_sensor", DOMAIN, f"{entry.entry_id}_r1_{suffix}", config_entry=entry)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert registry.async_get(old.entity_id) is None

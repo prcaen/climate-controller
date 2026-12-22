@@ -20,7 +20,6 @@ REASONS = {
         "window": "window open",
         "frost": "frost protection",
         "summer": "summer mode",
-        "fault_fallback": "fallback after a fault",
         "sensor_unavailable": "room sensor unavailable (safety)",
         "min_cycle_hold": "minimum cycle",
         "quiet_hours": "quiet hours (splits off)",
@@ -37,7 +36,6 @@ REASONS = {
         "window": "fenêtre ouverte",
         "frost": "hors gel",
         "summer": "mode été",
-        "fault_fallback": "bascule après défaillance",
         "sensor_unavailable": "sonde indisponible (sécurité)",
         "min_cycle_hold": "cycle minimal",
         "quiet_hours": "plage silence (splits arrêtés)",
@@ -47,18 +45,11 @@ SOURCES = {
     "en": {"split": "split", "boiler": "boiler", "none": "no source"},
     "fr": {"split": "split", "boiler": "chaudière", "none": "aucune source"},
 }
-CAUSES = {
-    "en": {"unavailable": "unavailable", "no_progress": "room temperature not rising"},
-    "fr": {"unavailable": "indisponible", "no_progress": "la température de la pièce ne monte pas"},
-}
 
 TEMPLATES: dict[str, dict[str, str]] = {
     "en": {
         "window_open": "window open for {delay_s} s: room stopped",
         "window_closed": "windows closed for {delay_s} s: heating resumes",
-        "split_fault": "split fault ({cause}), retry at {retry_at}",
-        "split_retry": "retrying the split after a fault",
-        "split_fault_cleared": "split fault cleared, target reached",
         "override": "{split} changed outside the integration ({detail}): not controlled until {until}",
         "override_end": "override ended, back to automatic control",
         "override_cleared": "override cancelled, back to the schedule",
@@ -85,9 +76,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
     "fr": {
         "window_open": "fenêtre ouverte depuis {delay_s} s : pièce coupée",
         "window_closed": "fenêtres fermées depuis {delay_s} s : reprise",
-        "split_fault": "split défaillant ({cause}), réessai à {retry_at}",
-        "split_retry": "nouvel essai du split après défaillance",
-        "split_fault_cleared": "défaillance du split levée, consigne atteinte",
         "override": "{split} modifié hors de l'intégration ({detail}) : plus piloté jusqu'à {until}",
         "override_end": "fin de l'override, retour au pilotage automatique",
         "override_cleared": "override annulé, retour au planning",
@@ -129,11 +117,9 @@ def describe(code: str, params: dict[str, Any], language: str) -> str:
     """Translate one decision event."""
     lang = "fr" if language.lower().startswith("fr") else "en"
     p = dict(params)
-    for key in ("until", "retry_at", "return_time", "goal"):
+    for key in ("until", "return_time", "goal"):
         if key in p:
             p[key] = _time(p[key]) if p[key] else "?"
-    if "cause" in p:
-        p["cause"] = CAUSES[lang].get(p["cause"], p["cause"])
     if p.get("source"):
         p["source"] = SOURCES[lang].get(p["source"], p["source"])
     if code == "override":

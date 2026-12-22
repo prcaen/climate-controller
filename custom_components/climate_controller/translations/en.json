@@ -223,10 +223,7 @@
           "dnd_default_duration_min": "Default do-not-disturb duration",
           "long_absence_h": "Long absence from",
           "absence_temp": "Absence target (overrides the global one)",
-          "fault_check_min": "Fault check period",
-          "fault_min_rise": "Minimum rise per check period",
           "share_margin": "Compressor sharing: start when this close to the target (0 = off)",
-          "fault_retry_min": "Retry delay after a fault",
           "target_tolerance": "Target tolerance",
           "stop_above_target": "Heating stops this much above the target",
           "preheat_margin": "Preheat safety margin (ratio)",
@@ -290,7 +287,6 @@
           "window": "Window open",
           "frost": "Frost protection",
           "summer": "Summer",
-          "fault_fallback": "Fault fallback",
           "sensor_unavailable": "Sensor unavailable",
           "min_cycle_hold": "Minimum cycle",
           "quiet_hours": "Quiet hours"
@@ -340,9 +336,6 @@
     "binary_sensor": {
       "window": {
         "name": "Window"
-      },
-      "split_fault": {
-        "name": "Split fault"
       },
       "summer_mode": {
         "name": "Summer mode"
