@@ -11,10 +11,12 @@
 #      (see examples/dashboard.yaml), where you pick the date and time of
 #      return and press "Validate".
 #   3. Validate -> climate_controller.set_absence(return_time) and the boiler
-#      thermostat goes to its "away" preset (unless the return is closer than
-#      BOILER_LEAD, or BOILER_MIN_ABSENCE if you set one).
-#   4. BOILER_LEAD before the return time, the boiler thermostat goes back to
-#      its schedule (it needs that time to warm the house up); the integration
+#      thermostat goes to "away" until BOILER_LEAD before the return, with
+#      netatmo.set_preset_mode_with_end_datetime (skipped when the return is
+#      closer than BOILER_LEAD, or BOILER_MIN_ABSENCE if you set one).
+#   4. BOILER_LEAD before the return time, Netatmo puts the thermostat back on
+#      its schedule by itself (it needs that time to warm the house up); an
+#      automation below does the same as a safety net. The integration
 #      ends the absence by itself at the return time and preheats with the
 #      splits before it.
 #   5. Alarm disarmed early, or "Cancel absence" in the view -> everything back
@@ -74,23 +76,19 @@ script:
               {{ return_ts - as_timestamp(now()) >= boiler_min_absence_h * 3600
                  and return_ts - boiler_lead_min * 60 > as_timestamp(now()) }}
         then:
-          - action: climate.set_preset_mode
+          # Netatmo keeps the end time itself: the thermostat goes back on
+          # its schedule BOILER_LEAD before the return, even if Home Assistant
+          # is down at that time. (Other thermostats: climate.set_preset_mode
+          # with preset_mode: away.)
+          - action: netatmo.set_preset_mode_with_end_datetime
             target:
               entity_id: climate.salon
             data:
               preset_mode: away
+              end_datetime: "{{ ((return_ts - boiler_lead_min * 60) | as_datetime | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.climate_boiler_away
-          # Official Netatmo integration only: this call instead of the preset
-          # above also brings the thermostat back on its schedule by itself,
-          # even if Home Assistant is down at that time:
-          # - action: netatmo.set_preset_mode_with_end_datetime
-          #   target:
-          #     entity_id: climate.salon
-          #   data:
-          #     preset_mode: away
-          #     end_datetime: "{{ ((return_ts - boiler_lead_min * 60) | as_datetime | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
       - action: notify.mobile_app_telephone # REPLACE
         data:
           message: clear_notification

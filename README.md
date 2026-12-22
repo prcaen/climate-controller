@@ -54,8 +54,8 @@ The integration does not read the alarm: arming it leaves the schedule running a
 [`examples/absence/climate_absence.yaml`](examples/absence/climate_absence.yaml) is a package that does the rest with your alarm and the boiler's thermostat:
 
 1. Alarm armed away: push notification "Return time", which opens the `absence` view of the example dashboard (date and time of return, **Validate**, **Cancel absence**).
-2. Validate: `set_absence` with that time, and the boiler's Netatmo thermostat goes to its `away` preset (back to `schedule` later). Use the entity of the Netatmo integration: the HomeKit one only offers `off` / `heat`.
-3. Two hours before the return (configurable), the boiler thermostat goes back to its schedule so the house is warm on time; the integration ends its absence at the return time.
+2. Validate: `set_absence` with that time, and the boiler's Netatmo thermostat goes to `away` with an end time (`netatmo.set_preset_mode_with_end_datetime`), so Netatmo itself puts it back on its schedule, even if Home Assistant is down. Use the entity of the Netatmo integration: the HomeKit one only offers `off` / `heat`.
+3. That end time is two hours before the return (configurable), so the boiler thermostat is back on its schedule so the house is warm on time; the integration ends its absence at the return time.
 4. Alarm disarmed early, or **Cancel absence**: everything back to the schedule now.
 
 Replace the ids marked `REPLACE` (alarm, phone, boiler thermostat, dashboard path). The alarm and return time entity options of 0.2 are no longer used.
