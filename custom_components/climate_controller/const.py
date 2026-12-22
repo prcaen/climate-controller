@@ -35,9 +35,9 @@ SUBENTRY_GROUP: Final = "group"
 # Entry data (config flow)
 CONF_OUTDOOR_SENSOR: Final = "outdoor_sensor"
 CONF_WEATHER: Final = "weather_entity"
-CONF_ALARM: Final = "alarm_entity"
-CONF_ALARM_STATES: Final = "alarm_away_states"
-CONF_RETURN_ENTITY: Final = "return_time_entity"
+# Keys of 0.2 and older (absence driven by the alarm); ignored, only redacted in diagnostics.
+LEGACY_ALARM: Final = "alarm_entity"
+LEGACY_RETURN_ENTITY: Final = "return_time_entity"
 
 # Options
 OPT_GLOBAL: Final = "global"
@@ -70,7 +70,6 @@ CONF_SPLIT_OFFSET: Final = "split_setpoint_offset"
 CONF_QUIET_START: Final = "quiet_start"
 CONF_QUIET_END: Final = "quiet_end"
 
-DEFAULT_ALARM_STATES: Final = ["armed_away"]
 DEFAULT_SCHEDULE_ID: Final = "default"
 DEFAULT_SCHEDULE_TEXT: Final = "all 07:00 comfort, 22:00 night"
 DEFAULT_PRESETS: Final = {"comfort": 20.0, "night": 16.0, "eco": 16.0, "frost": 12.0}
@@ -95,6 +94,8 @@ ADVANCED_KEYS: Final = (
 )
 
 SERVICE_SET_RETURN_TIME: Final = "set_return_time"
+SERVICE_SET_ABSENCE: Final = "set_absence"
+SERVICE_END_ABSENCE: Final = "end_absence"
 SERVICE_SET_DND: Final = "set_dnd"
 SERVICE_CLEAR_DND: Final = "clear_dnd"
 SERVICE_CLEAR_OVERRIDE: Final = "clear_override"

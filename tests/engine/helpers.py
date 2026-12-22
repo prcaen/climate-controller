@@ -77,8 +77,6 @@ class World:
         self.weather: float | None = 7.0
         self.temps: dict[str, float | None] = {"living": 20.0, "bedroom": 20.0, "office": 20.0, "bath": 21.0}
         self.windows: dict[str, bool | None] = {}
-        self.alarm = False
-        self.return_entity: datetime | None = None
         self.splits = {sid: SplitState(True, False, "heat", 20.0, "auto") for sid in self.cfg.splits}
         self.startup_grace = False
         self.forecast: tuple = ()
@@ -93,8 +91,6 @@ class World:
             outdoor_weather=self.weather,
             room_temps=dict(self.temps),
             windows=dict(self.windows),
-            alarm_armed=self.alarm,
-            return_time_entity=self.return_entity,
             splits=dict(self.splits),
             startup_grace=self.startup_grace,
             outdoor_forecast=self.forecast,

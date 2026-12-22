@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ENTITY_ID
@@ -18,7 +18,9 @@ from .const import (
     PLATFORMS,
     SERVICE_CLEAR_DND,
     SERVICE_CLEAR_OVERRIDE,
+    SERVICE_END_ABSENCE,
     SERVICE_RESET_LEARNING,
+    SERVICE_SET_ABSENCE,
     SERVICE_SET_DND,
     SERVICE_SET_RETURN_TIME,
 )
@@ -29,15 +31,13 @@ type ClimateControllerConfigEntry = ConfigEntry[ClimateControllerCoordinator]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-SET_RETURN_SCHEMA = vol.All(
-    vol.Schema(
-        {
-            vol.Exclusive("return_time", "when"): cv.datetime,
-            vol.Exclusive("duration", "when"): cv.positive_time_period,
-        }
-    ),
-    cv.has_at_least_one_key("return_time", "duration"),
+SET_ABSENCE_SCHEMA = vol.Schema(
+    {
+        vol.Exclusive("return_time", "when"): cv.datetime,
+        vol.Exclusive("duration", "when"): cv.positive_time_period,
+    }
 )
+SET_RETURN_SCHEMA = vol.All(SET_ABSENCE_SCHEMA, cv.has_at_least_one_key("return_time", "duration"))
 ROOM_SCHEMA = vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_ids})
 SET_DND_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("duration"): cv.positive_time_period})
 RESET_SCHEMA = ROOM_SCHEMA.extend({vol.Optional("source"): vol.In(["split"])})
@@ -66,16 +66,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             rooms.append(room_id)
         return coordinator, rooms
 
-    async def set_return_time(call: ServiceCall) -> None:
-        coordinator = _coordinator()
+    def _return_time(call: ServiceCall) -> datetime | None:
         if "duration" in call.data:
-            when = dt_util.utcnow() + call.data["duration"]
-        else:
-            when = call.data["return_time"]
-            if when.tzinfo is None:
-                when = when.replace(tzinfo=dt_util.get_default_time_zone())
-            when = dt_util.as_utc(when)
-        coordinator.set_return_time(when)
+            return dt_util.utcnow() + call.data["duration"]
+        when: datetime | None = call.data.get("return_time")
+        if when is None:
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt_util.get_default_time_zone())
+        when = dt_util.as_utc(when)
+        if when <= dt_util.utcnow():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="return_time_past")
+        return when
+
+    async def set_absence(call: ServiceCall) -> None:
+        _coordinator().set_absence(_return_time(call))
+
+    async def end_absence(call: ServiceCall) -> None:
+        _coordinator().end_absence()
 
     async def set_dnd(call: ServiceCall) -> None:
         coordinator, rooms = _rooms(call)
@@ -99,7 +107,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for room_id in rooms:
             coordinator.reset_learning(room_id, source)
 
-    hass.services.async_register(DOMAIN, SERVICE_SET_RETURN_TIME, set_return_time, schema=SET_RETURN_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SET_ABSENCE, set_absence, schema=SET_ABSENCE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_END_ABSENCE, end_absence, schema=vol.Schema({}))
+    # Kept from 0.2: same as set_absence with a return time.
+    hass.services.async_register(DOMAIN, SERVICE_SET_RETURN_TIME, set_absence, schema=SET_RETURN_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_DND, set_dnd, schema=SET_DND_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CLEAR_DND, clear_dnd, schema=ROOM_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_CLEAR_OVERRIDE, clear_override, schema=ROOM_SCHEMA)

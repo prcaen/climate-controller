@@ -2,7 +2,7 @@
 
 Custom [Home Assistant](https://www.home-assistant.io/) integration (domain `climate_controller`) that drives heat pump splits (multi-split outdoor units) room by room, in a home that also has a gas boiler with radiators. The boiler is never commanded: it runs on its own thermostat.
 
-For each room it decides whether the splits heat, based on the day/night schedule, absences (alarm), outdoor temperature and room needs, with adaptive preheating, multi-split mode locking and safety rules (open windows, frost protection, manual overrides, unavailable sensors). Below the heat pump / boiler balance point, the splits of rooms that also have radiators step aside and leave the heating to the boiler; rooms with splits only keep their splits.
+For each room it decides whether the splits heat, based on the day/night schedule, absences (set by your own automation), outdoor temperature and room needs, with adaptive preheating, multi-split mode locking and safety rules (open windows, frost protection, manual overrides, unavailable sensors). Below the heat pump / boiler balance point, the splits of rooms that also have radiators step aside and leave the heating to the boiler; rooms with splits only keep their splits.
 
 The functional and technical specification (in French) is in [docs/spec.md](docs/spec.md).
 
@@ -20,7 +20,7 @@ v0.2.0: the boiler is no longer controlled (decided 2026-12-19). Target: Home As
 
 Everything is configured in the UI, in this order:
 
-1. **Integration**: outdoor temperature sensor, fallback weather entity, alarm panel and its "away" states, optional `datetime` / `input_datetime` holding the return time, thresholds (balance point 2 °C, summer 21 °C, frost 12 °C).
+1. **Integration**: outdoor temperature sensor, fallback weather entity, thresholds (balance point 2 °C, summer 21 °C, frost 12 °C).
 2. **Compressor groups** (`+ Add compressor group` on the integration page): one per outdoor unit.
 3. **Splits**: name, group, and the split's three entities: `switch` (on/off), `climate` (mode and setpoint, never used to turn off), `fan` (fan preset, optional).
 4. **Rooms**: temperature sensor, splits, also heated by radiators or not, window sensors, schedule, optional **quiet hours** (for example 22:00 → 07:00 in a bedroom: the room's splits never run, not even for preheating; radiators, if any, keep heating on the boiler's thermostat; frost protection and a split started by hand are the only exceptions), optional per-room overrides.
@@ -41,11 +41,24 @@ Brand images (icon and logo, light and dark) ship in `custom_components/climate_
 ## Entities and actions
 
 Per room: `climate` virtual thermostat (`auto` follows the schedule, `heat` keeps a manual target, `off`), active source, decision reason, effective target, next preheat, learned split heat rate, window, do-not-disturb switch and duration, cancel-override button.
-Per compressor group: locked mode and running splits. Global: pause switch, outdoor temperature (with origin), heat strategy, presence, fan preset select, return time.
+Per compressor group: locked mode and running splits. Global: pause switch, absence switch, outdoor temperature (with origin), heat strategy, presence, fan preset select, return time.
 
-Actions: `climate_controller.set_return_time` (`return_time` or `duration`, for your own "when are you back?" notification automation), `set_dnd`, `clear_dnd`, `clear_override`, `reset_learning`.
+Actions: `climate_controller.set_absence` (optional `return_time` or `duration`), `end_absence`, `set_return_time` (kept from 0.2, same as `set_absence` with a time), `set_dnd`, `clear_dnd`, `clear_override`, `reset_learning`.
 
 Every decision is written to the logbook, in English or French, with its reason. The integration sends no notification.
+
+## Absence
+
+The integration does not read the alarm: arming it leaves the schedule running as if someone were home. An absence starts only when you say so, with `set_absence`, the absence switch or the return time entity, and ends by itself at the return time (or with `end_absence` / the switch). Less than 8 h away: reduced target (16 °C); 8 h or more: reduced target, then the splits preheat for the return time. Without a return time, the absence turns long after 8 h and lasts until you end it.
+
+[`examples/absence/climate_absence.yaml`](examples/absence/climate_absence.yaml) is a package that does the rest with your alarm and the boiler's thermostat:
+
+1. Alarm armed away: push notification "Return time", which opens the `absence` view of the example dashboard (date and time of return, **Validate**, **Cancel absence**).
+2. Validate: `set_absence` with that time, and the boiler's Netatmo thermostat goes to `away` with an end time (`netatmo.set_preset_mode_with_end_datetime`), so Netatmo itself puts it back on its schedule, even if Home Assistant is down. Use the entity of the Netatmo integration: the HomeKit one only offers `off` / `heat`.
+3. That end time is the return time: Netatmo anticipates the warm-up itself, and the integration preheats with the splits and ends its absence at the same time.
+4. Alarm disarmed early, or **Cancel absence**: everything back to the schedule now.
+
+Replace the ids marked `REPLACE` (alarm, phone, boiler thermostat, dashboard path). The alarm and return time entity options of 0.2 are no longer used.
 
 ## Split control details
 
@@ -58,7 +71,7 @@ Every decision is written to the logbook, in English or French, with its reason.
 
 ## Example dashboard
 
-[`examples/dashboard.yaml`](examples/dashboard.yaml) is a ready-to-paste dashboard (standard cards only): global status (outdoor temperature, strategy, presence, return time, pause, fan preset, logbook) and, per room, the thermostat, active source, effective target, decision, next preheat, the split's switch and climate entities, window, do-not-disturb and cancel-override.
+[`examples/dashboard.yaml`](examples/dashboard.yaml) is a ready-to-paste dashboard (standard cards only): global status (outdoor temperature, strategy, presence, absence, return time, pause, fan preset, logbook), an `absence` view for the return time and, per room, the thermostat, active source, effective target, decision, next preheat, the split's switch and climate entities, window, do-not-disturb and cancel-override.
 
 1. **Settings → Dashboards → Add dashboard → New dashboard from scratch**.
 2. Open it, **⋮ → Edit dashboard → ⋮ → Raw configuration editor**, paste the file, save.

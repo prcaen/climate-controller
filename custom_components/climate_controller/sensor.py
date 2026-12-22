@@ -205,4 +205,4 @@ class PresenceSensor(ControllerEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, datetime | str | None]:
         """Absence details."""
         ab = self.coordinator.state.absence
-        return {"armed_at": ab.armed_at, "return_time": ab.return_time, "return_source": ab.return_source}
+        return {"since": ab.armed_at, "return_time": ab.return_time}

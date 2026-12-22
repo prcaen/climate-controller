@@ -1,4 +1,4 @@
-"""Do-not-disturb per room, global pause."""
+"""Do-not-disturb per room, global pause, absence."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     for room in coordinator.config.rooms.values():
         async_add_entities([DndSwitch(coordinator, room)], config_subentry_id=room.id)
-    async_add_entities([PauseSwitch(coordinator)])
+    async_add_entities([PauseSwitch(coordinator), AbsenceSwitch(coordinator)])
 
 
 class DndSwitch(RoomEntity, SwitchEntity):
@@ -76,3 +76,31 @@ class PauseSwitch(ControllerEntity, SwitchEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Resume."""
         self.coordinator.set_paused(False)
+
+
+class AbsenceSwitch(ControllerEntity, SwitchEntity):
+    """Absence: on = away (return time unknown until set), off = back home now."""
+
+    def __init__(self, coordinator: ClimateControllerCoordinator) -> None:
+        """Init."""
+        super().__init__(coordinator, "absence")
+
+    @property
+    def is_on(self) -> bool:
+        """Away."""
+        return self.coordinator.state.absence.active
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Start and return time."""
+        ab = self.coordinator.state.absence
+        return {"since": ab.armed_at, "return_time": ab.return_time}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Start (keeps the return time if already away)."""
+        if not self.coordinator.state.absence.active:
+            self.coordinator.set_absence(None)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Back home."""
+        self.coordinator.end_absence()

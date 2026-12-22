@@ -6,10 +6,12 @@ from datetime import datetime
 
 from homeassistant.components.datetime import DateTimeEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import ClimateControllerConfigEntry
+from .const import DOMAIN
 from .coordinator import ClimateControllerCoordinator
 from .entity import ControllerEntity
 
@@ -22,7 +24,7 @@ async def async_setup_entry(
 
 
 class ReturnTime(ControllerEntity, DateTimeEntity):
-    """Editable by hand or through climate_controller.set_return_time."""
+    """Return time of the current absence. Setting it starts an absence."""
 
     def __init__(self, coordinator: ClimateControllerCoordinator) -> None:
         """Init."""
@@ -35,4 +37,7 @@ class ReturnTime(ControllerEntity, DateTimeEntity):
 
     async def async_set_value(self, value: datetime) -> None:
         """Set."""
-        self.coordinator.set_return_time(dt_util.as_utc(value))
+        when = dt_util.as_utc(value)
+        if when <= dt_util.utcnow():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="return_time_past")
+        self.coordinator.set_absence(when)

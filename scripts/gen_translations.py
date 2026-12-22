@@ -15,12 +15,6 @@ T = {
     # global config
     "outdoor_sensor": ("Outdoor temperature sensor", "Sonde de température extérieure"),
     "weather_entity": ("Fallback weather entity", "Entité météo de secours"),
-    "alarm_entity": ("Alarm panel", "Alarme"),
-    "alarm_away_states": ("States meaning 'away'", "États considérés comme « absent »"),
-    "return_time_entity": (
-        "Return time entity (datetime / input_datetime)",
-        "Entité d'heure de retour (datetime / input_datetime)",
-    ),
     "balance_point": ("Heat pump / boiler balance point", "Seuil PAC / chaudière"),
     "summer_threshold": ("Summer mode threshold", "Seuil mode été"),
     "frost_temp": ("Frost protection", "Hors gel"),
@@ -97,7 +91,6 @@ ADV = (
     "preheat_max_split_h",
 )
 GLOBAL = ("outdoor_sensor", "weather_entity")
-ABSENCE = ("alarm_entity", "alarm_away_states", "return_time_entity")
 THRESH = ("balance_point", "summer_threshold", "frost_temp")
 ROOM = (
     "name",
@@ -170,15 +163,6 @@ def build(lang: int) -> dict:
                     "description": "Outdoor temperature." if en else "Température extérieure.",
                     "data": data(*GLOBAL, lang=lang),
                 },
-                "absence": {
-                    "title": "Absence" if en else "Absence",
-                    "description": (
-                        "The alarm drives absences. The return time comes from the set_return_time action or the entity below."
-                        if en
-                        else "L'alarme pilote les absences. L'heure de retour vient de l'action set_return_time ou de l'entité ci-dessous."
-                    ),
-                    "data": data(*ABSENCE, lang=lang),
-                },
                 "thresholds": {"title": "Thresholds" if en else "Seuils", "data": data(*THRESH, lang=lang)},
             },
             "error": errors_entities,
@@ -236,7 +220,7 @@ def build(lang: int) -> dict:
                 },
                 "global": {
                     "title": "Entities and thresholds" if en else "Entités et seuils",
-                    "data": data(*GLOBAL, *ABSENCE, *THRESH, lang=lang),
+                    "data": data(*GLOBAL, *THRESH, lang=lang),
                 },
                 "presets": {"title": "Presets", "data": data("presets", lang=lang)},
                 "schedules": {
@@ -272,15 +256,6 @@ def build(lang: int) -> dict:
             },
         },
         "selector": {
-            "alarm_states": {
-                "options": {
-                    "armed_away": "Armed away" if en else "Armé absent",
-                    "armed_vacation": "Armed vacation" if en else "Armé vacances",
-                    "armed_custom_bypass": "Armed custom" if en else "Armé personnalisé",
-                    "armed_home": "Armed home" if en else "Armé présent",
-                    "armed_night": "Armed night" if en else "Armé nuit",
-                }
-            },
             "forced_mode": {
                 "options": {
                     "auto": "Automatic" if en else "Automatique",
@@ -344,6 +319,7 @@ def build(lang: int) -> dict:
             "switch": {
                 "do_not_disturb": {"name": "Do not disturb" if en else "Ne pas déranger"},
                 "pause": {"name": "Pause"},
+                "absence": {"name": "Absence"},
             },
             "number": {"dnd_duration": {"name": "Do not disturb duration" if en else "Durée ne pas déranger"}},
             "button": {"cancel_override": {"name": "Cancel override" if en else "Annuler l'override"}},
@@ -351,6 +327,11 @@ def build(lang: int) -> dict:
             "datetime": {"return_time": {"name": "Return time" if en else "Heure de retour"}},
         },
         "exceptions": {
+            "return_time_past": {
+                "message": "The return time must be in the future"
+                if en
+                else "L'heure de retour doit être dans le futur"
+            },
             "not_loaded": {
                 "message": "Climate Controller is not loaded" if en else "Climate Controller n'est pas chargé"
             },
@@ -363,11 +344,33 @@ def build(lang: int) -> dict:
             },
         },
         "services": {
+            "set_absence": {
+                "name": "Set absence" if en else "Définir une absence",
+                "description": "Start an absence, or change its return time. Without a time, the return is unknown."
+                if en
+                else "Démarre une absence ou change son heure de retour. Sans heure, le retour est inconnu.",
+                "fields": {
+                    "return_time": {
+                        "name": "Return time" if en else "Heure de retour",
+                        "description": "Date and time." if en else "Date et heure.",
+                    },
+                    "duration": {
+                        "name": "Duration" if en else "Durée",
+                        "description": "Or a duration from now." if en else "Ou une durée à partir de maintenant.",
+                    },
+                },
+            },
+            "end_absence": {
+                "name": "End absence" if en else "Fin d'absence",
+                "description": "Back home now: the schedule takes over again."
+                if en
+                else "Retour maintenant : le planning reprend.",
+            },
             "set_return_time": {
                 "name": "Set return time" if en else "Fixer l'heure de retour",
-                "description": "Expected return time during an absence."
+                "description": "Same as set_absence with a return time (kept for compatibility)."
                 if en
-                else "Heure de retour prévue pendant une absence.",
+                else "Comme set_absence avec une heure de retour (gardé pour compatibilité).",
                 "fields": {
                     "return_time": {
                         "name": "Return time" if en else "Heure de retour",

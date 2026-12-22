@@ -9,15 +9,6 @@
           "weather_entity": "Fallback weather entity"
         }
       },
-      "absence": {
-        "title": "Absence",
-        "description": "The alarm drives absences. The return time comes from the set_return_time action or the entity below.",
-        "data": {
-          "alarm_entity": "Alarm panel",
-          "alarm_away_states": "States meaning 'away'",
-          "return_time_entity": "Return time entity (datetime / input_datetime)"
-        }
-      },
       "thresholds": {
         "title": "Thresholds",
         "data": {
@@ -181,9 +172,6 @@
         "data": {
           "outdoor_sensor": "Outdoor temperature sensor",
           "weather_entity": "Fallback weather entity",
-          "alarm_entity": "Alarm panel",
-          "alarm_away_states": "States meaning 'away'",
-          "return_time_entity": "Return time entity (datetime / input_datetime)",
           "balance_point": "Heat pump / boiler balance point",
           "summer_threshold": "Summer mode threshold",
           "frost_temp": "Frost protection"
@@ -241,15 +229,6 @@
     }
   },
   "selector": {
-    "alarm_states": {
-      "options": {
-        "armed_away": "Armed away",
-        "armed_vacation": "Armed vacation",
-        "armed_custom_bypass": "Armed custom",
-        "armed_home": "Armed home",
-        "armed_night": "Armed night"
-      }
-    },
     "forced_mode": {
       "options": {
         "auto": "Automatic",
@@ -347,6 +326,9 @@
       },
       "pause": {
         "name": "Pause"
+      },
+      "absence": {
+        "name": "Absence"
       }
     },
     "number": {
@@ -371,6 +353,9 @@
     }
   },
   "exceptions": {
+    "return_time_past": {
+      "message": "The return time must be in the future"
+    },
     "not_loaded": {
       "message": "Climate Controller is not loaded"
     },
@@ -379,9 +364,27 @@
     }
   },
   "services": {
+    "set_absence": {
+      "name": "Set absence",
+      "description": "Start an absence, or change its return time. Without a time, the return is unknown.",
+      "fields": {
+        "return_time": {
+          "name": "Return time",
+          "description": "Date and time."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Or a duration from now."
+        }
+      }
+    },
+    "end_absence": {
+      "name": "End absence",
+      "description": "Back home now: the schedule takes over again."
+    },
     "set_return_time": {
       "name": "Set return time",
-      "description": "Expected return time during an absence.",
+      "description": "Same as set_absence with a return time (kept for compatibility).",
       "fields": {
         "return_time": {
           "name": "Return time",
