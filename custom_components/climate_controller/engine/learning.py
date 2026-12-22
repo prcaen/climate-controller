@@ -17,8 +17,8 @@ DEAD_TIME_RISE = 0.2
 MAX_OUTDOOR_DRIFT = 4.0
 MAX_DEVIATIONS = 20
 
-DEFAULT_RATE = {Source.SPLIT: 2.0, Source.BOILER: 1.5}
-DEFAULT_DEAD_TIME = {Source.SPLIT: 10.0, Source.BOILER: 20.0}
+DEFAULT_RATE = 2.0
+DEFAULT_DEAD_TIME = 10.0
 
 
 def band_of(outdoor: float | None) -> int:
@@ -36,24 +36,20 @@ def _band_count() -> int:
 def lookup(room: RoomState, source: Source, outdoor: float | None) -> tuple[float, float]:
     """(rate °C/h, dead time min) for this source at this outdoor temperature."""
     table = room.learning.get(str(source), {})
-    default_rate = DEFAULT_RATE.get(source, 1.5)
-    default_dead = DEFAULT_DEAD_TIME.get(source, 15.0)
     idx = band_of(outdoor)
     entry = table.get(str(idx))
     if entry and entry.get("samples", 0) > 0:
         rate, dead, samples = entry["rate"], entry["dead_time"], entry["samples"]
     else:
-        rate, dead, samples = _interpolate(table, idx, default_rate, default_dead)
+        rate, dead, samples = _interpolate(table, idx)
     if samples < MIN_SAMPLES:
         weight = samples / MIN_SAMPLES
-        rate = weight * rate + (1 - weight) * default_rate
-        dead = weight * dead + (1 - weight) * default_dead
+        rate = weight * rate + (1 - weight) * DEFAULT_RATE
+        dead = weight * dead + (1 - weight) * DEFAULT_DEAD_TIME
     return max(rate, 0.1), max(dead, 0.0)
 
 
-def _interpolate(
-    table: dict[str, dict[str, float]], idx: int, default_rate: float, default_dead: float
-) -> tuple[float, float, float]:
+def _interpolate(table: dict[str, dict[str, float]], idx: int) -> tuple[float, float, float]:
     below = above = None
     for i in range(idx - 1, -1, -1):
         e = table.get(str(i))
@@ -76,7 +72,7 @@ def _interpolate(
     if neighbour:
         e = neighbour[1]
         return e["rate"], e["dead_time"], e["samples"]
-    return default_rate, default_dead, MIN_SAMPLES
+    return DEFAULT_RATE, DEFAULT_DEAD_TIME, MIN_SAMPLES
 
 
 def preheat_duration(

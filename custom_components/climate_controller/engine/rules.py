@@ -124,7 +124,7 @@ def update_frost(room: RoomState, temp: float | None, cfg: EngineConfig) -> None
 
 
 def preferred_source(room_cfg: RoomConfig, cfg: EngineConfig, strategy: Strategy | None) -> Source:
-    """Source the strategy designates for this room, ignoring health."""
+    """Source the strategy designates for this room, available or not."""
     has_boiler = room_cfg.has_boiler
     if not room_cfg.split_ids:
         return Source.BOILER if has_boiler else Source.NONE
@@ -272,7 +272,8 @@ def _absence_or_schedule(
     if temp is None:
         return intent
     source = preferred_source(room_cfg, cfg, strategy)
-    if source == Source.NONE:
+    if source != Source.SPLIT:
+        # Only the splits can preheat: the boiler runs on its own thermostat.
         return intent
     reference = max(temp, schedule_target)
     for occ in upcoming_slots(cfg.room_schedule(room_cfg), now, snap.tz, PREHEAT_HORIZON_H):

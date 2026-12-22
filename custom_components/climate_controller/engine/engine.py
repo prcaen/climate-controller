@@ -15,7 +15,6 @@ from .models import (
     Decision,
     EngineConfig,
     EngineState,
-    FaultState,
     GroupMode,
     GroupResult,
     LogEvent,
@@ -33,7 +32,6 @@ from .rules import Intent, compute_intent, in_quiet_hours, update_frost, update_
 
 HEAT = "heat"
 COOL = "cool"
-MAX_STEP_MIN = 5.0
 
 
 # --------------------------------------------------------------------------
@@ -122,103 +120,6 @@ def _iso(value: datetime | None) -> str | None:
 
 
 # --------------------------------------------------------------------------
-# Faults
-# --------------------------------------------------------------------------
-
-
-def _fault_unavailable(
-    fault: FaultState,
-    available: bool,
-    now: datetime,
-    cfg: EngineConfig,
-    events: list[LogEvent],
-    room_id: str | None,
-    kind: str,
-) -> None:
-    s = cfg.settings
-    if available:
-        fault.unavailable_since = None
-        return
-    fault.unavailable_since = fault.unavailable_since or now
-    if not fault.active and now - fault.unavailable_since >= timedelta(minutes=s.unavailable_delay_min):
-        _raise_fault(fault, "unavailable", now, cfg, events, room_id, kind)
-
-
-def _raise_fault(
-    fault: FaultState,
-    cause: str,
-    now: datetime,
-    cfg: EngineConfig,
-    events: list[LogEvent],
-    room_id: str | None,
-    kind: str,
-) -> None:
-    fault.active = True
-    fault.retrying = False
-    fault.cause = cause
-    fault.since = now
-    fault.retry_at = now + timedelta(minutes=cfg.settings.fault_retry_min)
-    fault.timer_min = 0.0
-    fault.baseline_temp = None
-    events.append(LogEvent(f"{kind}_fault", room_id, {"cause": cause, "retry_at": _iso(fault.retry_at)}))
-
-
-def _fault_retry(fault: FaultState, now: datetime, events: list[LogEvent], room_id: str | None, kind: str) -> None:
-    if fault.active and fault.retry_at is not None and now >= fault.retry_at:
-        fault.active = False
-        fault.retrying = True
-        fault.timer_min = 0.0
-        fault.unavailable_since = now if fault.unavailable_since else None
-        events.append(LogEvent(f"{kind}_retry", room_id, {}))
-
-
-def _fault_progress(
-    fault: FaultState,
-    running_in_demand: bool,
-    reached: bool,
-    paused: bool,
-    temp: float | None,
-    step_min: float,
-    now: datetime,
-    cfg: EngineConfig,
-    events: list[LogEvent],
-    room_id: str | None,
-    kind: str,
-) -> None:
-    """Progress check: the room must gain ``fault_min_rise`` every ``fault_check_min``
-    of running in demand. Restarted after a window, override or DND."""
-    s = cfg.settings
-    if fault.active:
-        return
-    if reached:
-        if fault.retrying:
-            fault.retrying = False
-            events.append(LogEvent(f"{kind}_fault_cleared", room_id, {}))
-        fault.timer_min = 0.0
-        fault.baseline_temp = None
-        return
-    if not running_in_demand or paused or temp is None:
-        fault.timer_min = 0.0
-        fault.baseline_temp = None
-        return
-    if fault.baseline_temp is None:
-        fault.baseline_temp = temp
-        fault.timer_min = 0.0
-        return
-    fault.timer_min += step_min
-    if fault.timer_min < s.fault_check_min:
-        return
-    rise = temp - fault.baseline_temp
-    if rise < s.fault_min_rise:
-        _raise_fault(fault, "no_progress", now, cfg, events, room_id, kind)
-        events[-1].params.update({"rise": round(rise, 2), "minutes": s.fault_check_min})
-        fault.baseline_temp = None
-        return
-    fault.baseline_temp = temp
-    fault.timer_min = 0.0
-
-
-# --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
 
@@ -243,10 +144,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
     now = snap.now
     events: list[LogEvent] = []
     wakeups: list[datetime] = []
-    step_min = 0.0
-    if state.last_eval is not None:
-        step_min = min(max((now - state.last_eval).total_seconds() / 60, 0.0), MAX_STEP_MIN)
-    state.last_eval = now
 
     # ---- outdoor, strategy, presence ----------------------------------
     outdoor, origin = outdoor_temperature(snap)
@@ -305,7 +202,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
     # ---- per-room intent and source -----------------------------------
     intents: dict[str, Intent] = {}
     sources: dict[str, Source] = {}
-    fallback: dict[str, bool] = {}
     for room_id, room_cfg in cfg.rooms.items():
         room = state.room(room_id)
         temp = snap.room_temps.get(room_id)
@@ -314,12 +210,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         if wake:
             wakeups.append(wake)
         update_frost(room, temp, cfg)
-
-        # Split faults: unavailability and retry.
-        if room_cfg.split_ids:
-            _fault_retry(room.split_fault, now, events, room_id, "split")
-            all_available = all(_split_state(snap, sid).available for sid in room_cfg.split_ids)
-            _fault_unavailable(room.split_fault, all_available, now, cfg, events, room_id, "split")
 
         intent = compute_intent(
             cfg, room_cfg, room, snap, state, strategy, presence, outdoor, state.absence.return_time, events
@@ -331,11 +221,8 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
             if intent.reason in (Reason.SCHEDULE, Reason.MANUAL, Reason.PREHEAT):
                 intent.reason = Reason.QUIET_HOURS
         intents[room_id] = intent
-        source, is_fallback = _select_source(cfg, room_cfg, room.split_fault, intent, strategy, snap, state, group_lock)
-        if is_fallback and intent.reason in (Reason.SCHEDULE, Reason.MANUAL, Reason.PREHEAT):
-            intent.reason = Reason.FAULT_FALLBACK
+        source = _select_source(cfg, room_cfg, intent, strategy, snap, group_lock)
         sources[room_id] = source
-        fallback[room_id] = is_fallback
 
         # Demand with hysteresis.
         target = intent.target
@@ -459,7 +346,7 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                     rt.last_off = now
                     will_be_on[split_id] = False
 
-    # ---- split fault timers, learning, results --------------------------
+    # ---- learning, results ---------------------------------------------
     rooms: dict[str, RoomResult] = {}
     for room_id, room_cfg in cfg.rooms.items():
         room = state.room(room_id)
@@ -468,23 +355,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
         temp = snap.room_temps.get(room_id)
         any_split_on = any(will_be_on.get(sid) for sid in room_cfg.split_ids)
         overridden = any(sid in state.split_overrides for sid in room_cfg.split_ids)
-        if room_cfg.split_ids:
-            target = intent.target
-            reached = target is not None and temp is not None and temp >= target - s.target_tolerance
-            _fault_progress(
-                room.split_fault,
-                running_in_demand=source == Source.SPLIT and any_split_on and room.demand,
-                reached=reached or not room.demand,
-                paused=intent.window or intent.dnd or overridden or room.sensor_safety,
-                temp=temp,
-                step_min=step_min,
-                now=now,
-                cfg=cfg,
-                events=events,
-                room_id=room_id,
-                kind="split",
-            )
-
         # Learning (suspended in pause, without outdoor temperature or room sensor).
         running: Source | None = None
         if source == Source.SPLIT and any_split_on:
@@ -538,9 +408,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
             hvac_mode=room.hvac_mode,
             next_preheat=intent.next_preheat,
             window_open=room.window_active,
-            split_fault=room.split_fault.active,
-            split_fault_retry=room.split_fault.retry_at if room.split_fault.active else None,
-            split_fault_cause=room.split_fault.cause if room.split_fault.active else None,
             heat_rate_split=rate_split,
             override_until=override_until,
             dnd_until=room.dnd_until,
@@ -559,8 +426,6 @@ def decide(cfg: EngineConfig, snap: Snapshot, prev: EngineState) -> Decision:
                 "heating": room.demand and source != Source.NONE,
                 "paused": state.paused,
             }
-            if fallback[room_id]:
-                params["fallback"] = True
             events.append(LogEvent("room", room_id, params))
 
     # ---- group results ------------------------------------------------
@@ -635,48 +500,20 @@ def _emit(
 def _select_source(
     cfg: EngineConfig,
     room_cfg: RoomConfig,
-    split_fault: FaultState,
     intent: Intent,
     strategy: Strategy | None,
     snap: Snapshot,
-    state: EngineState,
     group_lock: dict[str, GroupMode],
-) -> tuple[Source, bool]:
-    """Pick the room's source; the bool tells whether it is a fallback."""
+) -> Source:
+    """Pick the room's source: its splits, or its radiators (never commanded)."""
     if intent.target is None:
-        return Source.NONE, False
-    # Radiators are never commanded: leaving a room to them is always possible.
-    has_boiler = room_cfg.has_boiler
-    usable_splits = [
-        sid
+        return Source.NONE
+    without_splits = Source.BOILER if room_cfg.has_boiler else Source.NONE
+    # Frost protection: the splits act, whatever the strategy.
+    if not intent.frost and (not intent.allow_split or (strategy == Strategy.BOILER and room_cfg.has_boiler)):
+        return without_splits
+    usable = any(
+        _split_state(snap, sid).available and group_lock.get(cfg.splits[sid].group_id, GroupMode.IDLE) != GroupMode.COOL
         for sid in room_cfg.split_ids
-        if _split_state(snap, sid).available
-        and group_lock.get(cfg.splits[sid].group_id, GroupMode.IDLE) != GroupMode.COOL
-    ]
-    split_ok = bool(usable_splits) and not split_fault.active
-
-    if intent.dnd:
-        return (Source.BOILER, False) if has_boiler else (Source.NONE, False)
-
-    if not room_cfg.split_ids:
-        order = [Source.BOILER] if has_boiler else []
-    elif intent.frost:
-        # Frost protection: the splits act, whatever the strategy.
-        order = [Source.SPLIT, Source.BOILER] if has_boiler else [Source.SPLIT]
-    elif strategy == Strategy.BOILER and has_boiler:
-        order = [Source.BOILER, Source.SPLIT]
-    else:
-        order = [Source.SPLIT, Source.BOILER] if has_boiler else [Source.SPLIT]
-
-    allowed = []
-    for src in order:
-        if src == Source.SPLIT and not intent.allow_split and not intent.frost:
-            continue
-        allowed.append(src)
-    if not allowed:
-        return Source.NONE, False
-    for index, src in enumerate(allowed):
-        healthy = True if src == Source.BOILER else split_ok
-        if healthy:
-            return src, index > 0
-    return Source.NONE, False
+    )
+    return Source.SPLIT if usable else without_splits
