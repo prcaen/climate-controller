@@ -11,12 +11,12 @@
 #      (see examples/dashboard.yaml), where you pick the date and time of
 #      return and press "Validate".
 #   3. Validate -> climate_controller.set_absence(return_time) and the boiler
-#      thermostat goes to "away" until BOILER_LEAD before the return, with
-#      netatmo.set_preset_mode_with_end_datetime (skipped when the return is
-#      closer than BOILER_LEAD, or BOILER_MIN_ABSENCE if you set one).
-#   4. BOILER_LEAD before the return time, Netatmo puts the thermostat back on
-#      its schedule by itself (it needs that time to warm the house up); an
-#      automation below does the same as a safety net. The integration
+#      thermostat goes to "away" until the return time, with
+#      netatmo.set_preset_mode_with_end_datetime. Netatmo knows the return
+#      time and anticipates the warm-up itself (skipped when the return is
+#      closer than BOILER_MIN_ABSENCE, if you set one).
+#   4. At the return time, Netatmo is back on its schedule by itself (an
+#      automation below does the same as a safety net). The integration
 #      ends the absence by itself at the return time and preheats with the
 #      splits before it.
 #   5. Alarm disarmed early, or "Cancel absence" in the view -> everything back
@@ -35,7 +35,10 @@
 #                                     entity: it only offers off / heat, so it can
 #                                     neither set "away" nor go back to the schedule.
 #   /dashboard-chauffage/absence      REPLACE: path of the dashboard view
-#   120 (minutes)                     BOILER_LEAD: boiler back on its schedule
+#   0 (minutes)                       BOILER_LEAD: end the boiler's absence this
+#                                     long before the return (0 = at the return
+#                                     time: Netatmo anticipates the warm-up). Keep
+#                                     the value in the safety-net automation equal.
 #                                     this long before the return time.
 #   0 (hours)                         BOILER_MIN_ABSENCE: shorter absences leave
 #                                     the boiler on its schedule (0 = no minimum).
@@ -62,7 +65,7 @@ script:
     variables:
       # Unix timestamp of the chosen local date and time.
       return_ts: "{{ state_attr('input_datetime.climate_return', 'timestamp') | float(0) }}"
-      boiler_lead_min: 120 # BOILER_LEAD
+      boiler_lead_min: 0 # BOILER_LEAD
       boiler_min_absence_h: 0 # BOILER_MIN_ABSENCE
     sequence:
       # Refused (error shown) if the time is in the past.
@@ -76,9 +79,9 @@ script:
               {{ return_ts - as_timestamp(now()) >= boiler_min_absence_h * 3600
                  and return_ts - boiler_lead_min * 60 > as_timestamp(now()) }}
         then:
-          # Netatmo keeps the end time itself: the thermostat goes back on
-          # its schedule BOILER_LEAD before the return, even if Home Assistant
-          # is down at that time. (Other thermostats: climate.set_preset_mode
+          # Netatmo keeps the end time itself and anticipates the warm-up:
+          # the house is warm at the return time, even if Home Assistant is
+          # down meanwhile. (Other thermostats: climate.set_preset_mode
           # with preset_mode: away.)
           - action: netatmo.set_preset_mode_with_end_datetime
             target:
@@ -149,13 +152,13 @@ automation:
                 uri: /dashboard-chauffage/absence # REPLACE
 
   - id: climate_absence_boiler_return
-    alias: Absence – chaudière sur son planning avant le retour
+    alias: Absence – chaudière sur son planning au retour (sécurité)
     triggers:
       # now() makes this template re-evaluate every minute.
       - trigger: template
         value_template: >
           {% set r = state_attr('input_datetime.climate_return', 'timestamp') %}
-          {{ r is not none and as_timestamp(now()) >= r - 120 * 60 }}
+          {{ r is not none and as_timestamp(now()) >= r - 0 * 60 }}{# 0 = BOILER_LEAD in minutes #}
       - trigger: homeassistant
         event: start
     conditions:
@@ -165,7 +168,7 @@ automation:
       - condition: template
         value_template: >
           {% set r = state_attr('input_datetime.climate_return', 'timestamp') %}
-          {{ r is none or as_timestamp(now()) >= r - 120 * 60 }}
+          {{ r is none or as_timestamp(now()) >= r - 0 * 60 }}{# 0 = BOILER_LEAD in minutes #}
     actions:
       - action: script.climate_boiler_back_to_schedule
 
