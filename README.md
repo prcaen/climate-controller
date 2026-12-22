@@ -54,7 +54,7 @@ The integration does not read the alarm: arming it leaves the schedule running a
 [`examples/absence/climate_absence.yaml`](examples/absence/climate_absence.yaml) is a package that does the rest with your alarm and the boiler's thermostat:
 
 1. Alarm armed away: push notification "Return time", which opens the `absence` view of the example dashboard (date and time of return, **Validate**, **Cancel absence**).
-2. Validate: `set_absence` with that time and, for an absence of 8 h or more (configurable), the boiler thermostat leaves its schedule for frost guard (Netatmo through HomeKit: `hvac_mode` `off`, back with `auto`).
+2. Validate: `set_absence` with that time, and the boiler's Netatmo thermostat goes to its `away` preset (back to `schedule` later). Use the entity of the Netatmo integration: the HomeKit one only offers `off` / `heat`.
 3. Two hours before the return (configurable), the boiler thermostat goes back to its schedule so the house is warm on time; the integration ends its absence at the return time.
 4. Alarm disarmed early, or **Cancel absence**: everything back to the schedule now.
 

@@ -10,9 +10,9 @@
 #   2. The button opens the "absence" view of the heating dashboard
 #      (see examples/dashboard.yaml), where you pick the date and time of
 #      return and press "Validate".
-#   3. Validate -> climate_controller.set_absence(return_time) and, for an
-#      absence of BOILER_MIN_ABSENCE or more, the boiler thermostat leaves its
-#      schedule for frost guard.
+#   3. Validate -> climate_controller.set_absence(return_time) and the boiler
+#      thermostat goes to its "away" preset (unless the return is closer than
+#      BOILER_LEAD, or BOILER_MIN_ABSENCE if you set one).
 #   4. BOILER_LEAD before the return time, the boiler thermostat goes back to
 #      its schedule (it needs that time to warm the house up); the integration
 #      ends the absence by itself at the return time and preheats with the
@@ -27,16 +27,16 @@
 #
 #   alarm_control_panel.alarme        REPLACE: your alarm panel
 #   notify.mobile_app_telephone       REPLACE: your phone(s) (one action per phone)
-#   climate.thermostat_chaudiere      REPLACE: the boiler's thermostat
-#   hvac modes "off" / "auto"         Netatmo through HomeKit Controller: "auto"
-#                                     follows the Netatmo schedule, "off" is frost
-#                                     guard (check hvac_modes in Developer tools >
-#                                     States). HomeKit exposes no "away" preset.
+#   climate.salon                     The boiler's Netatmo thermostat, as exposed by
+#                                     the Netatmo integration (presets away,
+#                                     schedule, frost_guard, boost). Not the HomeKit
+#                                     entity: it only offers off / heat, so it can
+#                                     neither set "away" nor go back to the schedule.
 #   /dashboard-chauffage/absence      REPLACE: path of the dashboard view
 #   120 (minutes)                     BOILER_LEAD: boiler back on its schedule
 #                                     this long before the return time.
-#   8 (hours)                         BOILER_MIN_ABSENCE: shorter absences leave
-#                                     the boiler on its schedule (no back and forth).
+#   0 (hours)                         BOILER_MIN_ABSENCE: shorter absences leave
+#                                     the boiler on its schedule (0 = no minimum).
 #   switch.climate_controller_absence  Climate Controller's absence switch.
 
 input_datetime:
@@ -61,31 +61,36 @@ script:
       # Unix timestamp of the chosen local date and time.
       return_ts: "{{ state_attr('input_datetime.climate_return', 'timestamp') | float(0) }}"
       boiler_lead_min: 120 # BOILER_LEAD
-      boiler_min_absence_h: 8 # BOILER_MIN_ABSENCE
+      boiler_min_absence_h: 0 # BOILER_MIN_ABSENCE
     sequence:
       # Refused (error shown) if the time is in the past.
       - action: climate_controller.set_absence
         data:
           return_time: "{{ (return_ts | as_datetime | as_local).isoformat() }}"
-      # Boiler: only for a long absence, and never for a few minutes.
+      # Boiler: not when the return is too close.
       - if:
           - condition: template
             value_template: >
               {{ return_ts - as_timestamp(now()) >= boiler_min_absence_h * 3600
                  and return_ts - boiler_lead_min * 60 > as_timestamp(now()) }}
         then:
-          # Netatmo via HomeKit: "off" = frost guard, kept until changed.
-          # Prefer a reduced temperature? Use hvac_mode "heat" + temperature 16
-          # instead, but Netatmo treats it as a manual setpoint that ends after
-          # the manual duration set in the Netatmo app.
-          - action: climate.set_hvac_mode
+          - action: climate.set_preset_mode
             target:
-              entity_id: climate.thermostat_chaudiere # REPLACE
+              entity_id: climate.salon
             data:
-              hvac_mode: "off"
+              preset_mode: away
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.climate_boiler_away
+          # Official Netatmo integration only: this call instead of the preset
+          # above also brings the thermostat back on its schedule by itself,
+          # even if Home Assistant is down at that time:
+          # - action: netatmo.set_preset_mode_with_end_datetime
+          #   target:
+          #     entity_id: climate.salon
+          #   data:
+          #     preset_mode: away
+          #     end_datetime: "{{ ((return_ts - boiler_lead_min * 60) | as_datetime | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
       - action: notify.mobile_app_telephone # REPLACE
         data:
           message: clear_notification
@@ -107,12 +112,11 @@ script:
       - condition: state
         entity_id: input_boolean.climate_boiler_away
         state: "on"
-      # "auto" = back on the Netatmo schedule.
-      - action: climate.set_hvac_mode
+      - action: climate.set_preset_mode
         target:
-          entity_id: climate.thermostat_chaudiere # REPLACE
+          entity_id: climate.salon
         data:
-          hvac_mode: auto
+          preset_mode: schedule
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.climate_boiler_away
