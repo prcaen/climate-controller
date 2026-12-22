@@ -34,13 +34,13 @@ Everything is configured in the UI, in this order:
      ```
 
      or a living room `mon-fri 06:30 comfort, 22:00 night` / `sat-sun 08:00 comfort, 23:00 night`. Days: `mon`…`sun` (or `lun`…`dim`), ranges, `all`, `weekdays`, `weekend`.
-   - *Advanced*: every parameter of the spec (min cycles, window delays, override and DND durations, fault delays, preheat margin…).
+   - *Advanced*: every parameter of the spec (min cycles, window delays, override and DND durations, preheat margin…).
 
 Brand images (icon and logo, light and dark) ship in `custom_components/climate_controller/brand/` and are used by Home Assistant 2026.3 and later.
 
 ## Entities and actions
 
-Per room: `climate` virtual thermostat (`auto` follows the schedule, `heat` keeps a manual target, `off`), active source, decision reason, effective target, next preheat, learned split heat rate, window, split fault, do-not-disturb switch and duration, cancel-override button.
+Per room: `climate` virtual thermostat (`auto` follows the schedule, `heat` keeps a manual target, `off`), active source, decision reason, effective target, next preheat, learned split heat rate, window, do-not-disturb switch and duration, cancel-override button.
 Per compressor group: locked mode and running splits. Global: pause switch, absence switch, outdoor temperature (with origin), heat strategy, presence, fan preset select, return time.
 
 Actions: `climate_controller.set_absence` (optional `return_time` or `duration`), `end_absence`, `set_return_time` (kept from 0.2, same as `set_absence` with a time), `set_dnd`, `clear_dnd`, `clear_override`, `reset_learning`.
@@ -65,7 +65,7 @@ Replace the ids marked `REPLACE` (alarm, phone, boiler thermostat, dashboard pat
 - Switching on: the switch first, then, once it confirms `on` (30 s at most), mode, setpoint and fan preset.
 - The setpoint is rounded up to the step the unit accepts (its `target_temp_step`, or the step set on the split, for example 1 °C for units driven through Matter) and kept within its min/max.
 - A call that gets no answer within 15 s is abandoned and logged; splits are driven in parallel.
-- Fault: running splits whose room does not gain 0.2 °C in 30 min are faulty (both values configurable); a room with radiators is then left to the boiler.
+- No fault detection: a split that heats poorly keeps running. A split whose entities are unavailable gets no command, and is driven again as soon as they are back.
 - Compressor sharing: when a group's compressor already runs, another room of the group within 0.1 °C of its target starts now.
 - Preheating uses the hourly forecast of the weather entity when available.
 

@@ -115,34 +115,40 @@ def test_frost_with_open_window() -> None:
     assert w.on("s_bed")
 
 
-def test_split_without_progress_steps_aside_and_retries() -> None:
+def test_split_without_progress_keeps_heating() -> None:
     w = World()
     w.temps["bedroom"] = 17.0
     w.step()
+    w.advance(minutes=1, steps=180)
     assert w.on("s_bed")
-    w.advance(minutes=1, steps=29)
-    assert not w.last.rooms["bedroom"].split_fault
-    w.advance(minutes=1, steps=3)
-    d = w.last
-    assert d.rooms["bedroom"].split_fault
-    fault = w.events("split_fault")[0]
-    assert fault.params["cause"] == "no_progress" and fault.params["minutes"] == 30
-    assert d.rooms["bedroom"].source == Source.BOILER
-    assert d.rooms["bedroom"].reason == Reason.FAULT_FALLBACK
-    assert not w.on("s_bed")
-    w.advance(minutes=1, steps=121)
-    assert w.events("split_retry")
     assert w.last.rooms["bedroom"].source == Source.SPLIT
+    assert w.last.rooms["bedroom"].reason == Reason.SCHEDULE
 
 
-def test_split_making_progress_is_not_faulty() -> None:
+def test_unavailable_split_is_driven_again_as_soon_as_it_is_back() -> None:
     w = World()
-    w.temps["bedroom"] = 17.0
+    w.temps["bedroom"] = w.temps["office"] = 17.0
+    w.splits["s_bed"] = w.splits["s_office"] = SplitState(available=False)
+    d = w.step()
+    assert not [c for c in d.split_commands if c.split_id in ("s_bed", "s_office")]
+    assert d.rooms["bedroom"].source == Source.BOILER  # radiators, on their own
+    assert d.rooms["office"].source == Source.NONE
+    w.advance(minutes=1, steps=20)
+    w.splits["s_bed"] = w.splits["s_office"] = SplitState(True, False, "heat", 20.0, "auto")
+    w.advance()
+    assert w.on("s_bed") and w.on("s_office")
+
+
+def test_no_schedule_preheat_when_left_to_radiators() -> None:
+    w = World(now=local(0, 5))
+    w.outdoor = 0.0
+    w.temps.update(living=16.0, office=16.0, bath=17.0)
     w.step()
-    for _ in range(90):
-        w.temps["bedroom"] += 0.01  # 0.3 °C per 30 min
-        w.advance(minutes=1)
-    assert not w.events("split_fault")
+    w.advance(minutes=1, steps=119)
+    assert w.last.rooms["office"].next_preheat is not None
+    assert {e.room_id for e in w.events("preheat_start")} == {"office"}
+    assert w.last.rooms["living"].next_preheat is None
+    assert w.last.rooms["bath"].next_preheat is None
 
 
 def test_override_on_split_is_respected() -> None:

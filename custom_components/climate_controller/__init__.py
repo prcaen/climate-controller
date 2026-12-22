@@ -130,8 +130,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ClimateControllerConfigE
     return True
 
 
-# Entities of the boiler control, removed in 0.2 (the boiler runs on its own).
-RETIRED_SUFFIXES = ("_boiler_fault", "_heat_rate_boiler")
+# Entities of the boiler control and of the split fault detection, both removed.
+RETIRED_SUFFIXES = ("_split_fault", "_boiler_fault", "_heat_rate_boiler")
 
 
 @callback

@@ -52,7 +52,6 @@ class Reason(StrEnum):
     WINDOW = "window"
     FROST = "frost"
     SUMMER = "summer"
-    FAULT_FALLBACK = "fault_fallback"
     SENSOR_UNAVAILABLE = "sensor_unavailable"
     MIN_CYCLE_HOLD = "min_cycle_hold"
     QUIET_HOURS = "quiet_hours"
@@ -96,10 +95,7 @@ class Settings:
     dnd_default_duration_min: int = 90
     long_absence_h: float = 8.0
     absence_temp: float = 16.0
-    fault_check_min: int = 30
-    fault_min_rise: float = 0.2
     share_margin: float = 0.1
-    fault_retry_min: int = 120
     target_tolerance: float = 0.3
     # Heating stops at target + this; it restarts below that minus target_tolerance.
     stop_above_target: float = 0.3
@@ -270,48 +266,6 @@ def _iso(value: datetime | None) -> str | None:
 
 
 @dataclass
-class FaultState:
-    """Fault of a room's splits."""
-
-    active: bool = False
-    cause: str | None = None
-    since: datetime | None = None
-    retry_at: datetime | None = None
-    retrying: bool = False
-    timer_min: float = 0.0
-    baseline_temp: float | None = None
-    unavailable_since: datetime | None = None
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize."""
-        return {
-            "active": self.active,
-            "cause": self.cause,
-            "since": _iso(self.since),
-            "retry_at": _iso(self.retry_at),
-            "retrying": self.retrying,
-            "timer_min": self.timer_min,
-            "baseline_temp": self.baseline_temp,
-            "unavailable_since": _iso(self.unavailable_since),
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any] | None) -> FaultState:
-        """Deserialize."""
-        data = data or {}
-        return cls(
-            active=bool(data.get("active", False)),
-            cause=data.get("cause"),
-            since=_dt(data.get("since")),
-            retry_at=_dt(data.get("retry_at")),
-            retrying=bool(data.get("retrying", False)),
-            timer_min=float(data.get("timer_min", 0.0)),
-            baseline_temp=data.get("baseline_temp"),
-            unavailable_since=_dt(data.get("unavailable_since")),
-        )
-
-
-@dataclass
 class Episode:
     """A heating episode being measured for learning (never persisted)."""
 
@@ -344,7 +298,6 @@ class RoomState:
     sensor_safety: bool = False
     demand: bool = False
     frost_active: bool = False
-    split_fault: FaultState = field(default_factory=FaultState)
     learning: dict[str, dict[str, dict[str, float]]] = field(default_factory=dict)
     preheat_deviations: list[float] = field(default_factory=list)
     preheat_goal: datetime | None = None
@@ -369,7 +322,6 @@ class RoomState:
             "sensor_safety": self.sensor_safety,
             "demand": self.demand,
             "frost_active": self.frost_active,
-            "split_fault": self.split_fault.to_dict(),
             "learning": self.learning,
             "preheat_deviations": self.preheat_deviations,
             "preheat_goal": _iso(self.preheat_goal),
@@ -395,7 +347,6 @@ class RoomState:
             sensor_safety=bool(data.get("sensor_safety", False)),
             demand=bool(data.get("demand", False)),
             frost_active=bool(data.get("frost_active", False)),
-            split_fault=FaultState.from_dict(data.get("split_fault")),
             learning=data.get("learning", {}),
             preheat_deviations=list(data.get("preheat_deviations", [])),
             preheat_goal=_dt(data.get("preheat_goal")),
@@ -463,7 +414,6 @@ class EngineState:
     strategy: Strategy | None = None
     paused: bool = False
     fan_preset: str = "auto"
-    last_eval: datetime | None = None
     last_strategy_logged: str | None = None
     last_presence_logged: str | None = None
 
@@ -553,9 +503,6 @@ class RoomResult:
     hvac_mode: RoomMode
     next_preheat: datetime | None = None
     window_open: bool = False
-    split_fault: bool = False
-    split_fault_retry: datetime | None = None
-    split_fault_cause: str | None = None
     heat_rate_split: float | None = None
     override_until: datetime | None = None
     dnd_until: datetime | None = None

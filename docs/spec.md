@@ -8,13 +8,14 @@ Climate Controller est une intégration custom Home Assistant (domaine `climate_
 
 > **Décision du 19/12/2026** : l’intégration ne pilote plus la chaudière. Elle ne lui envoie aucune commande ; la chaudière fonctionne sur son propre thermostat d’ambiance. Sous le seuil PAC/chaudière, les splits des pièces qui ont aussi des radiateurs s’effacent et laissent la chaudière chauffer ; les pièces à split seul restent chauffées par leurs splits.
 
+> **Décision du 22/12/2026** : plus de détection de défaillance des splits. Sans relais possible vers la chaudière, arrêter un split jugé inefficace ne ferait que priver la pièce de chauffage : un split qui chauffe mal continue de tourner.
+
 **Ce que l’intégration fait**
 
 - Expose une entité `climate` virtuelle par pièce, qui devient le seul point de pilotage pour l’utilisateur.
 - Décide pour chaque pièce si ses splits chauffent ou s’effacent devant les radiateurs (source `split` ou `boiler`), selon la température extérieure, le planning, l’absence et l’état des splits.
 - Applique un planning jour/nuit avec presets, gère l’absence déclarée par une automatisation de l’utilisateur (l’alarme n’est pas lue) et anticipe la chauffe par un préchauffage appris.
 - Coordonne les splits d’un même groupe extérieur (multi-split) : un seul mode chaud ou froid par compresseur.
-- Arrête les splits défaillants ; dans une pièce à radiateurs, la chaudière prend alors le relais d’elle-même.
 - Applique les sécurités : fenêtres, cycles minimaux, hors gel, overrides manuels, capteurs indisponibles.
 - Journalise chaque décision avec sa raison dans le journal d’activité (logbook) de HA.
 - Restaure tout son état après un redémarrage.
@@ -53,7 +54,6 @@ Le modèle repose sur cinq objets configurés par l’utilisateur : la configura
 | Ne pas déranger (DND) | Mode par pièce, avec durée : l’intégration ne touche plus aux splits de la pièce ; les radiateurs éventuels continuent sur le thermostat de la chaudière. |
 | Mode été | Actif quand l’extérieur dépasse 21 °C : le chauffage est coupé, la clim n’est jamais lancée automatiquement. |
 | Hors gel | Plancher absolu de 12 °C, prioritaire sur toute autre règle. |
-| Défaillance (fault) | Splits d’une pièce indisponibles, ou température de la pièce qui ne monte pas d’au moins 0,2 °C en 30 min de chauffe. Réessai automatique après 120 min. |
 
 **Relations**
 
@@ -126,10 +126,7 @@ Ces exemples imposent que les presets soient libres (pas seulement jour/nuit) et
 | Durée DND par défaut | `dnd_default_duration_min` | 90 min (1 h 30) |
 | Absence courte / longue | `long_absence_h` | 8 h |
 | Consigne réduite en absence | `absence_temp` | 16 °C |
-| Période de contrôle de défaillance | `fault_check_min` | 30 min |
-| Hausse minimale par période | `fault_min_rise` | 0,2 °C |
 | Compresseur partagé : écart à la consigne pour démarrer (0 = désactivé) | `share_margin` | 0,1 °C |
-| Délai de réessai après défaillance | `fault_retry_min` | 120 min |
 | Tolérance consigne atteinte (largeur de la plage) | `target_tolerance` | 0,3 °C |
 | Arrêt de la chauffe au-dessus de la consigne | `stop_above_target` | 0,3 °C |
 | Pas de réévaluation | `tick_s` | 60 s |
@@ -144,12 +141,11 @@ L’intégration crée un appareil (device) par pièce, un par groupe compresseu
 | --- | --- | --- |
 | `climate.<room>` | climate | Thermostat virtuel. Modes HVAC `auto` (suit le planning), `heat` (consigne manuelle maintenue), `off`. Presets = presets configurés. Attributs : source active, raison, fin d’override, fin de DND. |
 | `sensor.<room>_active_source` | sensor (enum) | `split`, `boiler` (laissé au thermostat de la chaudière), `none`. |
-| `sensor.<room>_decision` | sensor (enum) | Raison courante : `schedule`, `preheat`, `away_short`, `away_long`, `override`, `dnd`, `window`, `frost`, `summer`, `fault_fallback`, `sensor_unavailable`, `min_cycle_hold`. |
+| `sensor.<room>_decision` | sensor (enum) | Raison courante : `schedule`, `preheat`, `away_short`, `away_long`, `override`, `dnd`, `window`, `frost`, `summer`, `sensor_unavailable`, `min_cycle_hold`. |
 | `sensor.<room>_target` | sensor (°C) | Consigne effective après application de toutes les règles. |
 | `sensor.<room>_next_preheat` | sensor (timestamp) | Heure prévue du début de préchauffage. |
 | `sensor.<room>_heat_rate_split` | sensor (°C/h) | Vitesse de chauffe apprise, à la température extérieure courante. Diagnostic. |
 | `binary_sensor.<room>_window` | binary\_sensor | Fenêtre considérée ouverte (après les délais). |
-| `binary_sensor.<room>_split_fault` | binary\_sensor (problem) | Défaillance constatée, avec l’heure du prochain réessai en attribut. |
 | `switch.<room>_do_not_disturb` | switch | Active le DND pour la durée réglée. Se coupe seul à échéance. |
 | `number.<room>_dnd_duration` | number (min) | Durée appliquée à la prochaine activation du DND. |
 | `button.<room>_cancel_override` | button | Rend la main au planning immédiatement. |
@@ -188,7 +184,7 @@ Chaque pièce est réévaluée toutes les 60 s et à chaque changement d’état
 
 ### Cycle d’évaluation
 
-1. **Collecte** : températures (pièce, extérieur), fenêtres, absence déclarée et heure de retour, état des splits, timers en cours (override, DND, cycles, défaillance).
+1. **Collecte** : températures (pièce, extérieur), fenêtres, absence déclarée et heure de retour, état des splits, timers en cours (override, DND, cycles).
 2. **Intention par pièce** : application des règles par priorité, résultat = consigne cible + mode demandé (`heat`, `off`, `hands_off`) + raison.
 3. **Arbitrage global** : choix de la source par pièce (splits ou effacement devant les radiateurs), verrou de mode par groupe compresseur.
 4. **Contraintes** : cycles minimaux, hystérésis, délais de fenêtre. Une action bloquée est reportée, pas abandonnée.
@@ -223,7 +219,7 @@ L’interrupteur `switch.climate_controller_pause` suspend tout pilotage : tant 
 
 - Seul le hors gel reste actif, conformément à sa priorité absolue.
 - Le moteur continue d’évaluer : les entités de décision et le journal montrent ce qu’il aurait fait (« en pause : aurait démarré le split »).
-- Les échéances en cours (overrides, DND, absence, défaillances) continuent de courir ; l’apprentissage est suspendu.
+- Les échéances en cours (overrides, DND, absence) continuent de courir ; l’apprentissage est suspendu.
 - À la sortie de pause, l’état réel des équipements est repris comme point de départ, sans le compter comme override, et les cycles minimaux s’appliquent.
 - L’état de pause est sauvegardé et restauré au redémarrage.
 
@@ -256,7 +252,7 @@ Un split se commande par trois entités aux rôles stricts : l’interrupteur al
 
 ## Choix de la source et coordination multi-split
 
-La source d’une pièce dépend d’une stratégie globale fixée par la température extérieure, puis des équipements de la pièce et de leur santé ; les splits d’un même compresseur ne fonctionnent jamais dans des modes opposés.
+La source d’une pièce dépend d’une stratégie globale fixée par la température extérieure, puis des équipements de la pièce et de leur disponibilité ; les splits d’un même compresseur ne fonctionnent jamais dans des modes opposés.
 
 ### Stratégie globale
 
@@ -277,9 +273,8 @@ La température extérieure vient de la sonde configurée ; si elle est indispon
 | Split seul | Split | Split |
 | Radiateurs seuls | `boiler` (rien à piloter) | `boiler` (rien à piloter) |
 
-### Bascules et défaillances
+### Cas particuliers
 
-- **Split défaillant** : ses splits sont arrêtés ; si la pièce a des radiateurs, elle est laissée à la chaudière (`boiler`), quelle que soit la stratégie.
 - **Hors gel** : les splits chauffent, même sous le seuil.
 - **DND** : splits non commandés ; la pièce est laissée aux radiateurs si elle en a (voir Moteur de décision).
 - **Absence courte** : pièces à split seul, split conservé à 16 °C quelle que soit la stratégie ; pièces à radiateurs, splits autorisés seulement en stratégie `heat_pump`.
@@ -293,7 +288,7 @@ L’intégration ne commande pas la chaudière : aucun appel de service, aucune 
 - Une pièce à radiateurs dont la source est `boiler` n’est jamais « en demande » pour l’intégration : ses splits restent arrêtés et le journal l’indique (« chauffage laissé au thermostat de la chaudière »).
 - Au-dessus du seuil, la chaudière peut tourner en même temps que les splits si son thermostat le demande ; l’intégration ne l’en empêche pas.
 - Le hors gel des pièces est assuré par les splits ; celui des pièces à radiateurs seuls dépend du thermostat de la chaudière.
-- Les entités, réglages et événements liés au pilotage de la chaudière (v0.1) sont supprimés ; les entités `boiler_fault` et `heat_rate_boiler` existantes sont retirées du registre à la mise à jour.
+- Les entités, réglages et événements liés au pilotage de la chaudière (v0.1) sont supprimés ; les entités `boiler_fault`, `heat_rate_boiler` et `split_fault` existantes sont retirées du registre à la mise à jour.
 
 ### Verrou de mode par groupe compresseur
 
@@ -387,7 +382,7 @@ Vitesse retenue = hausse de température divisée par (durée − temps mort). M
 
 Après chaque préchauffage, l’écart entre l’heure d’atteinte réelle et l’heure visée est enregistré (20 derniers par pièce). Il alimente les diagnostics et le journal, et permettra plus tard d’ajuster la marge automatiquement.
 
-## Sécurités et défaillances
+## Sécurités
 
 Chaque sécurité a une détection, une réaction et une condition de sortie précises ; aucune ne déclenche de notification, toutes sont visibles dans le journal et dans les entités de diagnostic.
 
@@ -399,18 +394,8 @@ Chaque sécurité a une détection, une réaction et une condition de sortie pr�
 | Sonde de pièce indisponible | `unavailable` ou `unknown` depuis 5 min | Pièce en sécurité : équipements à 16 °C sur leur sonde interne, apprentissage suspendu | Sonde de retour depuis 2 min |
 | Sonde extérieure indisponible | `unavailable` ou `unknown` depuis 5 min | Température de l’entité météo locale | Sonde de retour |
 | Sonde extérieure et météo indisponibles | Les deux absentes | Dernière stratégie conservée, apprentissage suspendu | Une des deux revient |
-| Split indisponible | Entité `unavailable` depuis 5 min | Défaillance immédiate, splits arrêtés, pièce laissée aux radiateurs si possible | Réessai 2 h plus tard |
-| Split inefficace | Split en marche, pièce en demande, température de la pièce qui n’a pas gagné 0,2 °C en 30 min | Défaillance, splits arrêtés, pièce laissée aux radiateurs si possible | Réessai 2 h plus tard |
+| Split indisponible | L’une de ses entités `unavailable` | Aucune commande à ce split ; si la pièce n’a plus de split utilisable, elle est laissée aux radiateurs (`boiler`) ou passe en `none` | Split de retour : pilotage repris aussitôt |
 | Conflit de mode d’un groupe | Demande d’un mode opposé au verrou | Demande refusée, pièce laissée aux radiateurs si possible | Groupe revenu à `idle` |
-
-### Cycle de défaillance
-
-1. Les splits de la pièce sont marqués défaillants, `binary_sensor.<room>_split_fault` passe à `on`, avec la cause et l’heure du réessai.
-2. Les splits sont arrêtés ; la pièce est laissée aux radiateurs si elle en a.
-3. Après 2 h, les splits sont réessayés si la stratégie la désigne toujours. Le contrôle de progression repart.
-4. Si elle atteint la consigne, la défaillance est levée. Sinon, retour à l’étape 1.
-
-Le contrôle de progression note la température de la pièce au démarrage de la source, puis vérifie toutes les 30 min qu’elle a gagné au moins 0,2 °C (sinon défaillance), en repartant de la nouvelle température à chaque contrôle réussi. Il ne court que pendant que la source tourne et que la pièce est en demande ; une fenêtre ouverte, un override ou un DND le remettent à zéro.
 
 ### Ce que les sécurités ne font jamais
 
@@ -432,7 +417,6 @@ Exemples de messages (français) :
 
 - « Chambre : split arrêté, fenêtre ouverte depuis 30 s. »
 - « Salon : préchauffage lancé à 05:12 avec les splits pour 20 °C à 07:00 (1,4 °C/h appris à 6 °C extérieur). »
-- « Bureau : split défaillant, la température ne monte pas (+0,1 °C en 30 min). Splits arrêtés, chauffage laissé au thermostat de la chaudière, réessai à 16:40. »
 - « Salle de bain : arrêt différé de 12 min, cycle minimal de 30 min. »
 - « Groupe Nord : clim refusée pour la Chambre, le groupe est en chauffage. »
 - « Absence longue jusqu’à 18:00 : consigne 16 °C, remise en température par les splits à 15:35. »
@@ -442,12 +426,12 @@ Exemples de messages (français) :
 Le téléchargement des diagnostics (`diagnostics.py`, config entry et appareil) contient, entités anonymisées si demandé :
 
 - la configuration complète (sans donnée personnelle, appareils mobiles masqués) ;
-- l’état courant de chaque pièce : intention, raison, source, timers (override, DND, cycles, fenêtre, défaillance) ;
+- l’état courant de chaque pièce : intention, raison, source, timers (override, DND, cycles, fenêtre) ;
 - l’état des groupes compresseur ;
 - les tables d’apprentissage et les 20 derniers écarts de préchauffage par pièce ;
 - les 200 dernières décisions en mémoire (tampon circulaire), avec horodatage et entrées du moteur.
 
-Les entités de diagnostic (vitesse apprise, défaillances, raison) ont `entity_category: diagnostic`. Les logs techniques (`logging`) restent en anglais, au niveau `debug` pour le détail des évaluations.
+Les entités de diagnostic (vitesse apprise) ont `entity_category: diagnostic`. Les logs techniques (`logging`) restent en anglais, au niveau `debug` pour le détail des évaluations.
 
 ## Persistance et redémarrage
 
@@ -462,7 +446,6 @@ Tout l’état décisionnel est sauvegardé dans un fichier `Store` HA par insta
 | Absence | État, heure d’armement, heure de retour, source de l’heure de retour |
 | Consignes manuelles | Consigne ou preset posé sur le thermostat virtuel, mode HVAC de chaque pièce |
 | Cycles | Dernière mise en marche et dernier arrêt de chaque équipement par l’intégration |
-| Défaillances | Source, cause, début, heure du réessai |
 | Groupes compresseur | Mode verrouillé |
 | Stratégie | Dernière stratégie globale (pour l’hystérésis) |
 | Apprentissage | Tables par pièce et source, écarts de préchauffage |
@@ -511,7 +494,6 @@ custom_components/climate_controller/
     arbitration.py     stratégie, choix de source, verrou de mode
     constraints.py     cycles minimaux, hystérésis, délais fenêtre
     schedule.py        plannings et presets
-    faults.py          défaillances et réessais
     learning.py        tranches, épisodes, calcul de préchauffage
 tests/
   engine/              un fichier par règle, horloge simulée
@@ -540,7 +522,6 @@ Le moteur de décision est du Python pur, sans dépendance à HA, ce qui permet 
 | Fenêtre ouverte 31 s | Splits de la pièce `off` ; reprise 3 min après fermeture |
 | Split démarré il y a 10 min, consigne atteinte | Arrêt différé de 20 min, raison `min_cycle_hold` |
 | Pièce à 11,8 °C, fenêtre ouverte, DND actif | Chauffe hors gel lancée |
-| Split en marche 30 min sans que la pièce gagne 0,2 °C | Défaillance, splits arrêtés, pièce laissée aux radiateurs, réessai 2 h plus tard |
 | Télécommande change la consigne d’un split | Override : split non commandé pendant la durée configurée |
 | DND 2 h sur une pièce split + radiateurs | Aucune commande aux splits, pièce laissée aux radiateurs, fin automatique |
 | Absence déclarée, retour dans 4 h, extérieur 0 °C | `away_short`, 16 °C, splits arrêtés dans les pièces à radiateurs |
