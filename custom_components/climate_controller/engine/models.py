@@ -101,6 +101,8 @@ class Settings:
     share_margin: float = 0.1
     fault_retry_min: int = 120
     target_tolerance: float = 0.3
+    # Heating stops at target + this; it restarts below that minus target_tolerance.
+    stop_above_target: float = 0.3
     unavailable_delay_min: int = 5
     sensor_recovery_min: int = 2
     preheat_margin: float = 0.1

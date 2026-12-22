@@ -216,6 +216,7 @@
           "share_margin": "Compressor sharing: start when this close to the target (0 = off)",
           "fault_retry_min": "Retry delay after a fault",
           "target_tolerance": "Target tolerance",
+          "stop_above_target": "Heating stops this much above the target",
           "preheat_margin": "Preheat safety margin (ratio)",
           "preheat_max_split_h": "Max preheat with a split"
         }
