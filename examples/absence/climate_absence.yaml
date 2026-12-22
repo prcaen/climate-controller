@@ -35,10 +35,6 @@
 #                                     entity: it only offers off / heat, so it can
 #                                     neither set "away" nor go back to the schedule.
 #   /dashboard-chauffage/absence      REPLACE: path of the dashboard view
-#   0 (minutes)                       BOILER_LEAD: end the boiler's absence this
-#                                     long before the return (0 = at the return
-#                                     time: Netatmo anticipates the warm-up). Keep
-#                                     the value in the safety-net automation equal.
 #                                     this long before the return time.
 #   0 (hours)                         BOILER_MIN_ABSENCE: shorter absences leave
 #                                     the boiler on its schedule (0 = no minimum).
@@ -65,7 +61,6 @@ script:
     variables:
       # Unix timestamp of the chosen local date and time.
       return_ts: "{{ state_attr('input_datetime.climate_return', 'timestamp') | float(0) }}"
-      boiler_lead_min: 0 # BOILER_LEAD
       boiler_min_absence_h: 0 # BOILER_MIN_ABSENCE
     sequence:
       # Refused (error shown) if the time is in the past.
@@ -77,7 +72,7 @@ script:
           - condition: template
             value_template: >
               {{ return_ts - as_timestamp(now()) >= boiler_min_absence_h * 3600
-                 and return_ts - boiler_lead_min * 60 > as_timestamp(now()) }}
+                 and return_ts > as_timestamp(now()) }}
         then:
           # Netatmo keeps the end time itself and anticipates the warm-up:
           # the house is warm at the return time, even if Home Assistant is
@@ -88,7 +83,7 @@ script:
               entity_id: climate.salon
             data:
               preset_mode: away
-              end_datetime: "{{ ((return_ts - boiler_lead_min * 60) | as_datetime | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
+              end_datetime: "{{ (return_ts | as_datetime | as_local).strftime('%Y-%m-%d %H:%M:%S') }}"
           - action: input_boolean.turn_on
             target:
               entity_id: input_boolean.climate_boiler_away
@@ -158,7 +153,7 @@ automation:
       - trigger: template
         value_template: >
           {% set r = state_attr('input_datetime.climate_return', 'timestamp') %}
-          {{ r is not none and as_timestamp(now()) >= r - 0 * 60 }}{# 0 = BOILER_LEAD in minutes #}
+          {{ r is not none and as_timestamp(now()) >= r }}
       - trigger: homeassistant
         event: start
     conditions:
@@ -168,7 +163,7 @@ automation:
       - condition: template
         value_template: >
           {% set r = state_attr('input_datetime.climate_return', 'timestamp') %}
-          {{ r is none or as_timestamp(now()) >= r - 0 * 60 }}{# 0 = BOILER_LEAD in minutes #}
+          {{ r is none or as_timestamp(now()) >= r }}
     actions:
       - action: script.climate_boiler_back_to_schedule
 
